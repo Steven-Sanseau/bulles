@@ -4,12 +4,7 @@ import Foundation
 /// show real titles, lists and links. It carries the same content as the Markdown version.
 public enum HTMLExporter {
     public static func render(_ session: Session) -> String {
-        let date = DateFormatter()
-        date.locale = Locale(identifier: "fr_FR")
-        date.dateFormat = "d MMMM yyyy 'à' HH:mm"
-
         var out = "<meta charset=\"utf-8\">"
-        out += "<h1>Annotations vocales — \(escape(date.string(from: session.startedAt))) (\(MarkdownExporter.clock(session.durationMs)))</h1>"
         if let error = session.transcriptionError {
             out += "<p><em>Transcription indisponible : \(escape(error))</em></p>"
         }

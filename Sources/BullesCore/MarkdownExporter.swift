@@ -6,19 +6,20 @@ public enum MarkdownExporter {
     ///   coding agent can open them; nil to reference them by file name, for a file that travels
     ///   together with its images.
     public static func render(_ session: Session, folder: URL?) -> String {
-        let date = DateFormatter()
-        date.locale = Locale(identifier: "fr_FR")
-        date.dateFormat = "d MMMM yyyy 'à' HH:mm"
-
-        var out = "# Annotations vocales — \(date.string(from: session.startedAt)) (\(clock(session.durationMs)))\n"
+        var out = ""
+        func appendBlock(_ block: String) {
+            if !out.isEmpty { out += "\n" }
+            out += block
+        }
         if let error = session.transcriptionError {
-            out += "\n> Transcription indisponible : \(error)\n"
+            appendBlock("> Transcription indisponible : \(error)\n")
         }
         if session.annotations.isEmpty, !session.rest.isEmpty {
-            out += "\n\(session.rest)\n"
+            appendBlock("\(session.rest)\n")
         }
         for annotation in session.annotations {
-            out += "\n## \(annotation.index) · \(heading(annotation.element)) (\(clock(annotation.timeMs)))\n"
+            if !out.isEmpty { out += "\n" }
+            out += "## \(annotation.index) · \(heading(annotation.element)) (\(clock(annotation.timeMs)))\n"
             if !annotation.text.isEmpty {
                 out += "\n\(annotation.text)\n"
             }

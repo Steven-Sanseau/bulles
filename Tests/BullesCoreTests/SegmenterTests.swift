@@ -170,6 +170,14 @@ final class MarkdownExporterTests: XCTestCase {
         let text = MarkdownExporter.render(session, folder: nil)
         XCTAssertTrue(text.contains("![Annotation 1](01.png)"))
         XCTAssertFalse(text.contains("/tmp"))
+        XCTAssertFalse(text.contains("Annotations vocales"))
+    }
+
+    func testVoiceOnlySessionHasNoHeaderOrLeadingBlankLine() {
+        let voiceOnly = Session(startedAt: Date(timeIntervalSince1970: 0), durationMs: 5000,
+                                annotations: [], rest: "Bonjour le monde.")
+        XCTAssertEqual(MarkdownExporter.render(voiceOnly, folder: nil), "Bonjour le monde.\n")
+        XCTAssertEqual(HTMLExporter.render(voiceOnly), "<meta charset=\"utf-8\"><p>Bonjour le monde.</p>")
     }
 }
 
