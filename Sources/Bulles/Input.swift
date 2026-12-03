@@ -45,6 +45,7 @@ enum HotKeys {
 /// so that choosing an element does not also press it. Needs the Accessibility permission.
 final class InspectTap {
     var onMouseDown: (() -> Void)?
+    var onDrag: ((CGPoint) -> Bool)?
     var onMouseUp: (() -> Void)?
     /// Returns true when the key was used and must not reach the app.
     var onKey: ((Int64) -> Bool)?
@@ -56,7 +57,7 @@ final class InspectTap {
     func start() -> Bool {
         if tap != nil { return true }
         let mask = (1 << CGEventType.leftMouseDown.rawValue) | (1 << CGEventType.leftMouseUp.rawValue)
-            | (1 << CGEventType.keyDown.rawValue)
+            | (1 << CGEventType.leftMouseDragged.rawValue) | (1 << CGEventType.keyDown.rawValue)
         let callback: CGEventTapCallBack = { _, type, event, context in
             guard let context else { return Unmanaged.passUnretained(event) }
             let me = Unmanaged<InspectTap>.fromOpaque(context).takeUnretainedValue()
@@ -90,6 +91,8 @@ final class InspectTap {
             swallowNextUp = true
             onMouseDown?()
             return nil
+        case .leftMouseDragged:
+            if swallowNextUp, onDrag?(event.location) == true { return nil }
         case .leftMouseUp:
             if swallowNextUp {
                 swallowNextUp = false

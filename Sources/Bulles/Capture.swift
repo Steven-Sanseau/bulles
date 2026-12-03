@@ -25,7 +25,7 @@ enum Capture {
     ///     element is in Bulles itself: then only the highlight windows are left out.
     ///   - overlayWindows: the highlight windows.
     static func shot(cursor: CGPoint, element: CGRect?, badge: Int, zoom: CGFloat,
-                     hideOwnWindows: Bool, overlayWindows: Set<CGWindowID>, to url: URL) async throws {
+                     hideOwnWindows: Bool, overlayWindows: Set<CGWindowID>, stroke: [CGPoint] = [], to url: URL) async throws {
         var displayID: CGDirectDisplayID = 0
         var count: UInt32 = 0
         guard CGGetDisplaysWithPoint(cursor, 1, &displayID, &count) == .success, count > 0 else { throw Failure.noDisplay }
@@ -42,7 +42,8 @@ enum Capture {
             filter = SCContentFilter(display: display, excludingWindows: content.windows.filter { overlayWindows.contains($0.windowID) })
         }
 
-        let region = Framing.region(cursor: cursor, element: element, display: bounds, zoom: zoom)
+        let requested = Framing.region(cursor: cursor, element: element, display: bounds, zoom: zoom)
+        let region = stroke.reduce(requested) { $0.union(CGRect(origin: $1, size: CGSize(width: 1, height: 1)).insetBy(dx: -8, dy: -8)) }.intersection(bounds)
         let scale = CGFloat(filter.pointPixelScale)
         let configuration = SCStreamConfiguration()
         configuration.sourceRect = region.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
@@ -54,7 +55,7 @@ enum Capture {
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
         let local = element.map { $0.offsetBy(dx: -region.minX, dy: -region.minY) }
         let cursorLocal = CGPoint(x: cursor.x - region.minX, y: cursor.y - region.minY)
-        let marked = mark(image, element: local, cursor: cursorLocal, badge: badge, scale: scale) ?? image
+        let marked = mark(image, element: local, cursor: cursorLocal, badge: badge, scale: scale, stroke: stroke.map { CGPoint(x: $0.x - region.minX, y: $0.y - region.minY) }) ?? image
 
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
             throw Failure.write
@@ -65,7 +66,7 @@ enum Capture {
 
     /// Draws the element outline and the bubble number. `element` and `cursor` are in points
     /// relative to the top left of the captured region; `scale` is pixels per point.
-    private static func mark(_ image: CGImage, element: CGRect?, cursor: CGPoint, badge: Int, scale: CGFloat) -> CGImage? {
+    private static func mark(_ image: CGImage, element: CGRect?, cursor: CGPoint, badge: Int, scale: CGFloat, stroke: [CGPoint]) -> CGImage? {
         let width = image.width
         let height = image.height
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -77,6 +78,15 @@ enum Capture {
         func toPixels(_ rect: CGRect) -> CGRect {
             CGRect(x: rect.minX * scale, y: CGFloat(height) - rect.maxY * scale,
                    width: rect.width * scale, height: rect.height * scale)
+        }
+
+        if stroke.count > 1 {
+            context.setStrokeColor(CGColor(srgbRed: 1, green: 0.18, blue: 0.2, alpha: 1))
+            context.setLineWidth(3 * scale)
+            context.setLineCap(.round)
+            context.setLineJoin(.round)
+            context.addLines(between: stroke.map { CGPoint(x: $0.x * scale, y: CGFloat(height) - $0.y * scale) })
+            context.strokePath()
         }
 
         var anchor = CGPoint(x: cursor.x * scale, y: CGFloat(height) - cursor.y * scale)

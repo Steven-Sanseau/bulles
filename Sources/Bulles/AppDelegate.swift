@@ -5,6 +5,9 @@ import Carbon.HIToolbox
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private var movieStart: Task<SpecMovie, Error>?
+    private var videoSpec = false
+    private var stroke: [CGPoint] = []
     private let capture = AudioCapture()
     private let hud = HUDController()
     private let watchdog = Watchdog()
@@ -87,8 +90,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.sessions.show(selecting: self.lastDir)
         }
 
-        tap.onMouseDown = { [weak self] in self?.annotate() }
+        tap.onMouseDown = { [weak self] in
+            guard let self else { return }
+            if self.videoSpec { self.stroke = [AX.cursor()] } else { self.annotate() }
+        }
+        tap.onDrag = { [weak self] point in
+            guard let self, self.videoSpec, !self.stroke.isEmpty else { return false }
+            self.stroke.append(point)
+            self.overlay.setStroke(self.stroke)
+            return true
+        }
         tap.onMouseUp = { [weak self] in
+            if let self, self.videoSpec, !self.stroke.isEmpty { self.annotate(); self.stroke = [] }
             DispatchQueue.main.async { self?.exitInspect(flash: true) }
         }
         tap.onKey = { [weak self] code in
@@ -128,6 +141,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Recording
 
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard urls.contains(where: { $0.absoluteString == "bulles://video-spec" }), !capture.isRecording, !processing else { return }
+        let alert = NSAlert()
+        alert.messageText = "Enregistrer une spécification vidéo ?"
+        alert.informativeText = "Bulles enregistre l’écran sous le pointeur et le micro. Pendant la capture, choisissez Annoter puis tracez en rouge."
+        alert.addButton(withTitle: "Enregistrer")
+        alert.addButton(withTitle: "Annuler")
+        application.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn { startVideoSpec() }
+    }
+
+    @objc private func startVideoSpec() {
+        guard !capture.isRecording, !processing else { return }
+        videoSpec = true
+        startRecording { [weak self] started in if !started { self?.videoSpec = false } }
+    }
+
     @objc private func toggleRecording() {
         if capture.isRecording {
             stopRecording()
@@ -163,6 +193,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.lastError = error.localizedDescription
                     completion(false)
                     return
+                }
+                if self.videoSpec {
+                    self.movieStart = Task {
+                        let movie = SpecMovie()
+                        try await movie.start(at: dir.appendingPathComponent("ecran.mov"))
+                        return movie
+                    }
                 }
                 self.sessionDir = dir
                 self.startedAt = Date()
@@ -244,6 +281,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let stream = self.stream
         let language = UserDefaults.standard.string(forKey: "language") ?? "auto"
         Task { @MainActor in
+            if let start = self.movieStart {
+                do { let movie = try await start.value; try await movie.stop() }
+                catch { self.hud.model.warning = "Vidéo indisponible : \(error.localizedDescription)" }
+            }
+            self.movieStart = nil
+            self.videoSpec = false
             for task in tasks { await task.value }
             var session = Session(startedAt: started, durationMs: duration, annotations: self.annotations)
             if let words = await stream?.finish() {
@@ -440,7 +483,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let index = annotations.count + 1
         let element = chain.last
         let frame = currentFrame
-        let cursor = AX.cursor()
+        let ink = stroke
+        let cursor = ink.first ?? AX.cursor()
         let inBulles = element.map { AX.pid($0) == getpid() } ?? false
         let overlayWindows = overlay.windowIDs
         annotations.append(Annotation(index: index, timeMs: time))
@@ -460,7 +504,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let failure: String?
             do {
                 try await Capture.shot(cursor: cursor, element: frame, badge: index, zoom: zoom,
-                                       hideOwnWindows: !inBulles, overlayWindows: overlayWindows,
+                                       hideOwnWindows: !inBulles, overlayWindows: overlayWindows, stroke: ink,
                                        to: dir.appendingPathComponent(fileName))
                 screenshot = fileName
                 failure = nil
@@ -535,6 +579,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 #selector(togglePanel))
             menu.addItem(.separator())
         }
+        if !capture.isRecording && !processing { add("Nouvelle spécification vidéo…", #selector(startVideoSpec)) }
         add("Enregistrements…", #selector(showSessions))
         add("Coller le dernier : texte puis images    " + ShortcutAction.paste.shortcut.display, #selector(pasteLast))
         add("Copier le texte du dernier", #selector(copyLastText))

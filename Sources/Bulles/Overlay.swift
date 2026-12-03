@@ -2,6 +2,7 @@ import AppKit
 
 /// Draws the highlight of the hovered element. One transparent, click-through window per screen.
 final class OverlayView: NSView {
+    var stroke: [CGPoint] = []
     var highlight: CGRect?
     var label = ""
     var badge: Int?
@@ -9,6 +10,17 @@ final class OverlayView: NSView {
     static let accent = NSColor(calibratedRed: 1.0, green: 0.35, blue: 0.2, alpha: 1)
 
     override func draw(_ dirtyRect: NSRect) {
+        if let first = stroke.first {
+            let path = NSBezierPath()
+            path.move(to: first)
+            stroke.dropFirst().forEach { path.line(to: $0) }
+            path.lineWidth = 3
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            NSColor.systemRed.setStroke()
+            path.stroke()
+            return
+        }
         guard let highlight, highlight.intersects(bounds) else { return }
         let box = NSBezierPath(roundedRect: highlight.insetBy(dx: -1, dy: -1), xRadius: 5, yRadius: 5)
         Self.accent.withAlphaComponent(badge == nil ? 0.12 : 0.28).setFill()
@@ -59,6 +71,15 @@ final class OverlayController {
     /// The highlight windows, to keep them out of screenshots.
     var windowIDs: Set<CGWindowID> {
         Set(windows.map { CGWindowID($0.windowNumber) })
+    }
+
+    func setStroke(_ points: [CGPoint]) {
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        for window in windows {
+            guard let view = window.contentView as? OverlayView else { continue }
+            view.stroke = points.map { CGPoint(x: $0.x - window.frame.minX, y: top - $0.y - window.frame.minY) }
+            view.needsDisplay = true
+        }
     }
 
     func hide() {
