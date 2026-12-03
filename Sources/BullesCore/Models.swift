@@ -75,7 +75,17 @@ public struct ElementInfo: Codable, Equatable {
     }
 }
 
+public struct VisualReview: Codable {
+    public let intent: String
+    public let targetIndex: Int?
+    public init(intent: String, targetIndex: Int?) {
+        self.intent = intent
+        self.targetIndex = targetIndex
+    }
+}
+
 public struct Annotation: Codable {
+    public var visualReview: VisualReview?
     public var index: Int
     public var timeMs: Int
     public var element: ElementInfo?

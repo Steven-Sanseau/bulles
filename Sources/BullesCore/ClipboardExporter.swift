@@ -10,11 +10,14 @@ public enum ClipboardExporter {
         var hasImage = false
         for annotation in session.annotations {
             let speech = compact(annotation.text)
-            let image = annotation.screenshot.map { ($0 as NSString).lastPathComponent } ?? ""
+            let review = annotation.visualReview
+            let targetAnnotation = review.map { result in session.annotations.first { $0.index == result.targetIndex } } ?? annotation
+            let image = targetAnnotation?.screenshot.map { ($0 as NSString).lastPathComponent } ?? ""
             guard !speech.isEmpty || !image.isEmpty else { continue }
             hasImage = hasImage || !image.isEmpty
-            let app = compact(annotation.element?.app ?? "")
-            let target = [image, app].filter { !$0.isEmpty }.joined(separator: " · ")
+            let app = compact(targetAnnotation?.element?.app ?? "")
+            let uncertainty = review != nil && targetAnnotation == nil ? "Capture incertaine" : ""
+            let target = [review?.intent ?? "", image, app, uncertainty].filter { !$0.isEmpty }.joined(separator: " · ")
             notes.append([target, speech].filter { !$0.isEmpty }.joined(separator: " — "))
         }
         let rest = compact(session.rest)

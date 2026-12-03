@@ -234,12 +234,19 @@ final class SettingsModel: ObservableObject {
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
     @AppStorage("speechProvider") private var providerID = SpeechSelection.provider.rawValue
+    @AppStorage("jevEnabled") private var jevEnabled = false
+    @State private var jevKey = ""
+    @State private var jevStatus = ""
     @AppStorage("zoom") private var zoom = 2.0
     @AppStorage("language") private var language = "auto"
     @AppStorage("pasteImagesToo") private var pasteImagesToo = true
     @AppStorage("audioRetention") private var audioRetention = AudioRetention.fallback.rawValue
 
     var body: some View {
+        ScrollView { settingsContent }.frame(width: 560, height: min(710, (NSScreen.main?.visibleFrame.height ?? 760) - 60))
+    }
+
+    private var settingsContent: some View {
         VStack(alignment: .leading, spacing: 16) {
             GroupBox("Autorisations macOS") {
                 VStack(alignment: .leading, spacing: 10) {
@@ -298,6 +305,22 @@ struct SettingsView: View {
                     }
                     if let provider = SpeechProvider(rawValue: providerID) {
                         ProviderSettings(provider: provider).id(provider)
+                    }
+                    Toggle("Vérifier les captures avec Jev", isOn: $jevEnabled)
+                    if jevEnabled {
+                        Text("À l’arrêt, Bulles envoie à TypeSafe chaque remarque annotée et jusqu’à deux captures proches.")
+                            .font(.caption).fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            SecureField("Clé TypeSafe", text: $jevKey)
+                            Button("Enregistrer la clé") {
+                                if KeyStore.saveJev(jevKey) {
+                                    jevKey = ""
+                                    jevStatus = "Clé enregistrée."
+                                } else { jevStatus = "Échec de l’enregistrement." }
+                            }.disabled(jevKey.isEmpty)
+                            Link("Console TypeSafe", destination: URL(string: "https://console.typesafe.ai/keys")!)
+                        }
+                        if !jevStatus.isEmpty { Text(jevStatus).font(.caption) }
                     }
                     Picker("Langue parlée", selection: $language) {
                         Text("Détection automatique").tag("auto")

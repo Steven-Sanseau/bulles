@@ -8,7 +8,7 @@ enum KeyStore {
 
     static func key(for provider: SpeechProvider = .assemblyai) -> String? {
         if let key = clean(ProcessInfo.processInfo.environment[provider.environmentKey]) { return key }
-        if let key = readKeychain(provider) { return key }
+        if let key = readKeychain(provider.rawValue) { return key }
         if provider == .assemblyai, let path = UserDefaults.standard.string(forKey: "assemblyKeyFile") {
             return clean(try? String(contentsOfFile: path, encoding: .utf8))
         }
@@ -17,10 +17,20 @@ enum KeyStore {
 
     @discardableResult
     static func save(_ key: String, for provider: SpeechProvider) -> Bool {
+        save(key, service: provider.rawValue)
+    }
+
+    static var jevKey: String? {
+        clean(ProcessInfo.processInfo.environment["TYPESAFE_API_KEY"]) ?? readKeychain("jev")
+    }
+
+    static func saveJev(_ key: String) -> Bool { save(key, service: "jev") }
+
+    private static func save(_ key: String, service: String) -> Bool {
         guard let data = clean(key)?.data(using: .utf8) else { return false }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "app.bulles." + provider.rawValue,
+            kSecAttrService as String: "app.bulles." + service,
             kSecAttrAccount as String: account,
         ]
         let update = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
@@ -30,10 +40,10 @@ enum KeyStore {
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 
-    private static func readKeychain(_ provider: SpeechProvider) -> String? {
+    private static func readKeychain(_ service: String) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "app.bulles." + provider.rawValue,
+            kSecAttrService as String: "app.bulles." + service,
             kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
