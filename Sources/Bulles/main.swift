@@ -254,6 +254,37 @@ if let command = arguments.first, command.hasPrefix("--") {
                     }
                 }
                 try await Task.sleep(nanoseconds: 60_000_000_000)
+            case "--pen-check":
+                guard arguments.count == 2 else { finish(2, "usage: --pen-check <output directory>") }
+                let folder = URL(fileURLWithPath: arguments[1])
+                let (overlay, board, gestures) = try await MainActor.run {
+                    guard let screen = NSScreen.main else { throw Capture.Failure.noDisplay }
+                    let board = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+                    board.isReleasedWhenClosed = false
+                    board.backgroundColor = .darkGray
+                    board.orderFrontRegardless()
+                    let overlay = OverlayController()
+                    var gestures: [[CGPoint]] = []
+                    overlay.show(onStroke: { gestures.append($0) })
+                    guard let window = NSApp.windows.first(where: { overlay.windowIDs.contains(CGWindowID($0.windowNumber)) && $0.frame == screen.frame }) else { throw Capture.Failure.noDisplay }
+                    for offset in [0.0, 160.0] {
+                        for i in 0...32 {
+                            let angle = Double(i) * .pi / 16
+                            let location = CGPoint(x: screen.frame.width / 2 + offset + 50 * cos(angle), y: screen.frame.height / 2 + 25 * sin(angle))
+                            let type: NSEvent.EventType = i == 0 ? .leftMouseDown : i == 32 ? .leftMouseUp : .leftMouseDragged
+                            let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: i, clickCount: 1, pressure: 1)!
+                            window.sendEvent(event)
+                        }
+                    }
+                    return (overlay, board, gestures)
+                }
+                guard gestures.count == 2, gestures.allSatisfy({ $0.count >= 30 }) else { finish(1, "Both strokes must reach the overlay") }
+                for (index, points) in gestures.enumerated() {
+                    let ids = await MainActor.run { overlay.windowIDs }
+                    try await Capture.shot(cursor: points[0], element: nil, badge: index + 1, zoom: 2, hideOwnWindows: false, overlayWindows: ids, stroke: points, to: folder.appendingPathComponent("0\(index + 1).png"))
+                }
+                await MainActor.run { overlay.hide(); board.close() }
+                print("Two gestures, two cropped captures")
             case "--self-check":
                 // Annotates Bulles's own floating panel as the app would: shows the panel and the highlight,
                 // reads the element under the panel's text, and takes the screenshot.
@@ -453,7 +484,7 @@ if let command = arguments.first, command.hasPrefix("--") {
     }
     // Commands that show windows need the real application loop: without it, macOS does not
     // serve accessibility requests about those windows.
-    if ["--self-check", "--hud-live", "--sessions-window", "--paste-check", "--hit-debug"].contains(command) {
+    if ["--pen-check", "--self-check", "--hud-live", "--sessions-window", "--paste-check", "--hit-debug"].contains(command) {
         NSApplication.shared.setActivationPolicy(.accessory)
         NSApplication.shared.run()
     }

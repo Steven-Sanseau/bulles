@@ -22,6 +22,7 @@ final class HUDModel: ObservableObject {
     /// Flips twice a second while recording, for the red dot.
     @Published var blink = true
     @Published var live = Live.connecting
+    @Published var penAvailable = false
     @Published var inspecting = false
     @Published var bubbles: [Bubble] = []
     /// Speech not attached to a bubble yet.
@@ -179,7 +180,10 @@ struct HUDView: View {
                     if !model.bubbles.isEmpty {
                         badge(model.bubbles.count, size: 20).help("Bulles créées")
                     }
-                    iconButton("scope", "Annoter un élément (\(model.annotateShortcut))") { model.onAnnotate() }
+                    if model.penAvailable {
+                        Button { model.onAnnotate() } label: { Label(model.inspecting ? "Fin" : "Stylo", systemImage: "pencil.tip") }
+                            .buttonStyle(PillButtonStyle(prominent: model.inspecting))
+                    } else { iconButton("scope", "Annoter un élément") { model.onAnnotate() } }
                     iconButton("stop.fill", "Arrêter et copier (\(model.recordShortcut))", prominent: true) { model.onStop() }
                     iconButton("chevron.down", "Afficher les bulles et les captures") { model.expanded = true }
                     iconButton("eye.slash", "Masquer le panneau : l'enregistrement continue") { model.onHide() }
@@ -212,7 +216,7 @@ struct HUDView: View {
         let live = Segmenter.tail(model.liveText, limit: 84)
         let (text, style): (String, AnyShapeStyle) = {
             if let warning = model.warning { return (warning, AnyShapeStyle(.orange)) }
-            if model.inspecting { return ("Clique sur l'élément à annoter  ·  ↑ bloc parent  ·  esc annule", AnyShapeStyle(Self.accent)) }
+            if model.inspecting { return ((model.penAvailable ? "Entoure une zone et relâche pour la capturer · Échap pour quitter" : "Clique sur l'élément à annoter · ↑ bloc parent · esc annule"), AnyShapeStyle(Self.accent)) }
             if model.phase != .recording { return (model.hint ?? "", AnyShapeStyle(.secondary)) }
             if live.isEmpty { return ("Parle, le texte s'affiche ici en direct.", AnyShapeStyle(.tertiary)) }
             return (live, AnyShapeStyle(.primary))
@@ -276,7 +280,7 @@ struct HUDView: View {
             }
             if model.phase == .recording {
                 Text(model.inspecting
-                     ? "Clique sur l'élément à annoter  ·  ↑ bloc parent  ·  esc annule"
+                     ? (model.penAvailable ? "Entoure une zone et relâche pour la capturer · Échap pour quitter" : "Clique sur l'élément à annoter · ↑ bloc parent · esc annule")
                      : "\(model.annotateShortcut) pour attacher ce que tu dis à un élément de l'écran")
                     .font(.system(size: 12))
                     .foregroundStyle(model.inspecting ? AnyShapeStyle(Self.accent) : AnyShapeStyle(.secondary))
@@ -374,7 +378,7 @@ struct HUDView: View {
                 Button("Arrêter") { model.onStop() }
                     .buttonStyle(PillButtonStyle(prominent: true))
                     .help("Arrêter et copier (\(model.recordShortcut))")
-                Button { model.onAnnotate() } label: { Label("Annoter", systemImage: "scope") }
+                Button { model.onAnnotate() } label: { Label(model.penAvailable ? (model.inspecting ? "Quitter le stylo" : "Stylo") : "Annoter", systemImage: model.penAvailable ? "pencil.tip" : "scope") }
                     .buttonStyle(PillButtonStyle())
                     .help("Choisir un élément à l'écran (\(model.annotateShortcut))")
                 Spacer()
@@ -421,7 +425,7 @@ final class HUDController {
             panel.isOpaque = false
             panel.backgroundColor = .clear
             panel.hasShadow = false
-            panel.level = .floating
+            panel.level = .statusBar
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             panel.isMovableByWindowBackground = true
             panel.hidesOnDeactivate = false

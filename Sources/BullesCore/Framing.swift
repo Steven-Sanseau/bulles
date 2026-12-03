@@ -4,6 +4,16 @@ import Foundation
 /// Chooses the part of the display to capture for an annotation: a zoomed view centred
 /// on the cursor, with the annotated element kept fully in view when it fits.
 public enum Framing {
+    /// Bounds of the gesture plus context, clipped to the display where it began.
+    public static func strokeRegion(_ points: [CGPoint], display: CGRect) -> CGRect? {
+        guard let first = points.first else { return nil }
+        let ink = points.dropFirst().reduce(CGRect(origin: first, size: CGSize(width: 1, height: 1))) {
+            $0.union(CGRect(origin: $1, size: CGSize(width: 1, height: 1)))
+        }
+        let margin = max(24, min(96, max(ink.width, ink.height) * 0.18))
+        return ink.insetBy(dx: -margin, dy: -margin).integral.intersection(display)
+    }
+
     public static func region(cursor: CGPoint, element: CGRect?, display: CGRect,
                               zoom: CGFloat, margin: CGFloat = 24) -> CGRect {
         let zoom = max(zoom, 1)

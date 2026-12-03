@@ -91,20 +91,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.sessions.show(selecting: self.lastDir)
         }
 
-        tap.onMouseDown = { [weak self] in
-            guard let self else { return }
-            if self.videoSpec { self.stroke = [AX.cursor()] } else { self.annotate() }
-        }
-        tap.onDrag = { [weak self] point in
-            guard let self, self.videoSpec, !self.stroke.isEmpty else { return false }
-            self.stroke.append(point)
-            self.overlay.setStroke(self.stroke)
-            return true
-        }
-        tap.onMouseUp = { [weak self] in
-            if let self, self.videoSpec, !self.stroke.isEmpty { self.annotate(); self.stroke = [] }
-            DispatchQueue.main.async { self?.exitInspect(flash: true) }
-        }
+        tap.onMouseDown = { [weak self] in self?.annotate() }
+        tap.onMouseUp = { [weak self] in DispatchQueue.main.async { self?.exitInspect(flash: true) } }
         tap.onKey = { [weak self] code in
             guard let self, self.inspecting else { return false }
             switch Int(code) {
@@ -146,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard urls.contains(where: { $0.absoluteString == "bulles://video-spec" }), !capture.isRecording, !processing, !starting else { return }
         let alert = NSAlert()
         alert.messageText = "Enregistrer une spécification vidéo ?"
-        alert.informativeText = "Bulles enregistre l’écran sous le pointeur et le micro. Pendant la capture, choisissez Annoter puis tracez en rouge."
+        alert.informativeText = "Bulles enregistre l’écran sous le pointeur et le micro. Pendant la capture, cliquez sur Stylo et entourez une zone. Chaque tracé crée une capture."
         alert.addButton(withTitle: "Enregistrer")
         alert.addButton(withTitle: "Annuler")
         application.activate(ignoringOtherApps: true)
@@ -169,10 +157,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func startRecording(_ completion: @escaping (Bool) -> Void) {
         guard !starting, !processing, !capture.isRecording else { completion(false); return }
+        // The Studio recorder also serves the global Record and Annotate shortcuts.
+        if Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent())?.bundleIdentifier == "app.bulles.Studio" {
+            videoSpec = true
+        }
         starting = true
         panelGeneration += 1
         hud.model.reset()
         hud.model.phase = .preparing
+        hud.model.penAvailable = videoSpec
         hud.show()
         Task { @MainActor in
             defer { starting = false }
@@ -313,6 +306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.hud.model.rest = session.rest
             do {
                 _ = try Pipeline.write(session, to: dir)
+                DistributedNotificationCenter.default().postNotificationName(Notification.Name("app.bulles.Studio.refresh"), object: nil, userInfo: nil, deliverImmediately: true)
                 let clip = Pipeline.clip(of: session, in: dir)
                 self.lastDir = dir
                 Pipeline.copy(clip, .text)
@@ -355,6 +349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             exitInspect(flash: false)
             return
         }
+        if capture.isRecording && videoSpec { enterInspect(); return }
         guard AXIsProcessTrusted() else {
             lastError = "Accessibilité requise : autorise Bulles dans les réglages."
             settings.show()
@@ -371,6 +366,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func enterInspect() {
         guard !inspecting else { return }
+        if videoSpec {
+            inspecting = true
+            hud.model.inspecting = true
+            chain = []
+            currentFrame = nil
+            currentLabel = "Zone dessinée"
+            overlay.show(onStroke: { [weak self] points in
+                guard let self, self.inspecting, self.capture.isRecording else { return }
+                self.stroke = points
+                self.annotate()
+                self.stroke = []
+            }, onEscape: { [weak self] in self?.exitInspect(flash: false) })
+            hud.show()
+            return
+        }
         guard tap.start() else {
             lastError = "Impossible d'intercepter le clic : vérifie l'autorisation Accessibilité."
             return

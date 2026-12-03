@@ -1,8 +1,44 @@
 import AppKit
 
 /// Draws the highlight of the hovered element. One transparent, click-through window per screen.
+private final class PenPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+}
+
 final class OverlayView: NSView {
     var stroke: [CGPoint] = []
+    var onStroke: (([CGPoint]) -> Void)?
+    var onEscape: (() -> Void)?
+    override var acceptsFirstResponder: Bool { onStroke != nil }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { onStroke != nil }
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if onStroke != nil { addCursorRect(bounds, cursor: .crosshair) }
+    }
+    override func mouseDown(with event: NSEvent) {
+        guard onStroke != nil else { return }
+        stroke = [convert(event.locationInWindow, from: nil)]
+        needsDisplay = true
+    }
+    override func mouseDragged(with event: NSEvent) {
+        guard !stroke.isEmpty else { return }
+        stroke.append(convert(event.locationInWindow, from: nil))
+        needsDisplay = true
+    }
+    override func mouseUp(with event: NSEvent) {
+        guard let window, let onStroke, !stroke.isEmpty else { return }
+        stroke.append(convert(event.locationInWindow, from: nil))
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        onStroke(stroke.map {
+            let global = window.convertPoint(toScreen: convert($0, to: nil))
+            return CGPoint(x: global.x, y: top - global.y)
+        })
+        needsDisplay = true
+    }
+    override func cancelOperation(_ sender: Any?) { onEscape?() }
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 { onEscape?() } else { super.keyDown(with: event) }
+    }
     var highlight: CGRect?
     var label = ""
     var badge: Int?
@@ -50,36 +86,33 @@ final class OverlayView: NSView {
 final class OverlayController {
     private var windows: [NSWindow] = []
 
-    func show() {
+    func show(onStroke: (([CGPoint]) -> Void)? = nil, onEscape: (() -> Void)? = nil) {
         hide()
         for screen in NSScreen.screens {
-            let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            let window = PenPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             window.isOpaque = false
-            window.backgroundColor = .clear
+            window.backgroundColor = onStroke == nil ? .clear : NSColor.black.withAlphaComponent(0.01)
             window.hasShadow = false
-            window.ignoresMouseEvents = true
-            window.level = .screenSaver
+            window.ignoresMouseEvents = onStroke == nil
+            window.level = onStroke == nil ? .screenSaver : .floating
+            window.hidesOnDeactivate = false
             window.isReleasedWhenClosed = false
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-            window.contentView = OverlayView(frame: CGRect(origin: .zero, size: screen.frame.size))
+            let canvas = OverlayView(frame: CGRect(origin: .zero, size: screen.frame.size))
+            canvas.onStroke = onStroke
+            canvas.onEscape = onEscape
+            window.contentView = canvas
+            if onStroke != nil { window.makeFirstResponder(canvas) }
             window.setAccessibilityIdentifier(AX.overlayIdentifier)
             window.orderFrontRegardless()
             windows.append(window)
+            if onStroke != nil && screen.frame.contains(NSEvent.mouseLocation) { window.makeKey() }
         }
     }
 
     /// The highlight windows, to keep them out of screenshots.
     var windowIDs: Set<CGWindowID> {
         Set(windows.map { CGWindowID($0.windowNumber) })
-    }
-
-    func setStroke(_ points: [CGPoint]) {
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
-        for window in windows {
-            guard let view = window.contentView as? OverlayView else { continue }
-            view.stroke = points.map { CGPoint(x: $0.x - window.frame.minX, y: top - $0.y - window.frame.minY) }
-            view.needsDisplay = true
-        }
     }
 
     func hide() {

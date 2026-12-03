@@ -8,12 +8,13 @@ import Component
 import Kit
 import Theme
 
-Session : { folder : Str, title : Str, order : U64 }
-Action : [Refresh, Select(U64), Page(U64), Edit(Str), Save, Record, Reveal, Play]
-Model : { root : Str, sessions : List(Session), page : U64, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Read, Write, Launch, Folder, Movie] }
+Session : { folder : Str, title : Str, order : U64, video : Bool }
+Action : [Sync, Refresh, Select(U64), Page(U64), Edit(Str), Save, Record, Reveal, Play]
+Model : { root : Str, sessions : List(Session), page : U64, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Check, Read, Write, Launch, Folder, Movie] }
 
 update : Model, Action -> Model
 update = |m, action| match action {
+	Sync => { ..m, request: Check }
 	Refresh => if (m.document == m.saved) { ..m, request: Load } else { ..m, notice: "Enregistrez les modifications avant d’actualiser." }
 	Select(n) => if (m.document == m.saved) { ..m, selected: n, request: Read } else { ..m, notice: "Enregistrez les modifications avant de changer de session." }
 	Page(n) => { ..m, page: n }
@@ -38,19 +39,25 @@ perform! = |model| {
 	match model.request {
 		Idle => m
 		Read => load_doc!({ ..m, notice: "" })
-		Load => {
+		Load | Check => {
 			files = Path.list!(Path.utf8(m.root)) ?? []
 			var $sessions = []
 			for entry in files {
 				title = (entry.filename() ?? entry).to_str() ?? ""
 				folder = Path.utf8(m.root).join(title)
-				if Path.read_utf8!(folder.join("session.md")).is_ok() {
+				if Path.is_file!(folder.join("session.md")) ?? Bool.False {
 					digits = title.to_utf8().keep_if(|c| c >= 48 and c <= 57)
-					order = U64.from_str(Str.from_utf8(digits) ?? "") ?? 0
-					$sessions = $sessions.append({ folder: folder.to_str() ?? "", title, order })
+					stamp = U64.from_str(Str.from_utf8(digits) ?? "") ?? 0
+					order = if (digits.len() == 14) stamp * 1000 else stamp
+					video = Path.is_file!(folder.join("ecran.mov")) ?? Bool.False
+					$sessions = $sessions.append({ folder: folder.to_str() ?? "", title, order, video })
 				}
 			}
 			sorted = $sessions.sort_with(|a, b| if (a.order > b.order) Before else if (a.order < b.order) After else Same)
+			if model.request == Check {
+				if sorted == m.sessions { return m }
+				if m.document != m.saved { return { ..m, notice: "Nouvelle session disponible. Enregistrez vos modifications, puis actualisez." } }
+			}
 			load_doc!({ ..m, sessions: sorted, selected: 0, page: 0, notice: "" })
 		}
 		Write => match m.sessions.get(m.selected) {
@@ -65,7 +72,7 @@ perform! = |model| {
 			recorder = (exe.parent() ?? exe).join("Bulles.app").to_str() ?? ""
 			result = Cmd.new("/usr/bin/open").args(["-a", OsStr.utf8(recorder), "bulles://video-spec"]).run!()
 			ok = match result { Ok(output) => output.require_success().is_ok(), Err(_) => Bool.False }
-			{ ..m, notice: if (ok) "Confirmez la capture dans Bulles, puis utilisez Annoter pour tracer au stylo." else "Impossible d’ouvrir l’enregistreur." }
+			{ ..m, notice: if (ok) "Confirmez la capture dans Bulles, puis cliquez sur Stylo dans le panneau flottant." else "Impossible d’ouvrir l’enregistreur." }
 		}
 		Folder | Movie => match m.sessions.get(m.selected) {
 			Ok(s) => {
@@ -99,7 +106,7 @@ view = |m| {
 			Component.flex(1, Shadcn.textarea({ value: m.document, on_change: |v| Edit(v) })),
 			Component.fixed(36, Shadcn.button_group([
 				Kit.button({ label: "Voir les captures", primary: Bool.False, on_press: Reveal }),
-				Kit.button({ label: "Lire la vidéo", primary: Bool.False, on_press: Play }),
+				if (s.video) Kit.button({ label: "Lire la vidéo", primary: Bool.False, on_press: Play }) else Kit.caption("Session sans vidéo"),
 				Kit.button({ label: "Enregistrer", primary: Bool.True, on_press: Save }),
 			])),
 			Component.content(Kit.caption(m.notice)),
@@ -109,7 +116,7 @@ view = |m| {
 			action: Kit.button({ label: "Enregistrer une spécification", primary: Bool.True, on_press: Record }),
 		}), Kit.caption(m.notice)] })
 	}
-	Component.themed(Component.row(0, [Component.fixed(242, rail), Component.flex(1, Component.surface({ color: Theme.background, radius: 0, padding: 34 }, content))]))
+	Component.listen(Component.themed(Component.row(0, [Component.fixed(242, rail), Component.flex(1, Component.surface({ color: Theme.background, radius: 0, padding: 34 }, content))])), "refresh", |_| Sync)
 }
 main! = |args| {
 	home = Env.var_str!("HOME") ?? ""

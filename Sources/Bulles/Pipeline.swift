@@ -43,9 +43,17 @@ enum Pipeline {
         encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
         try encoder.encode(session).write(to: folder.appendingPathComponent("session.json"))
-        try MarkdownExporter.render(session, folder: nil)
+        try markdown(session, in: folder, portable: true)
             .write(to: folder.appendingPathComponent("session.md"), atomically: true, encoding: .utf8)
-        return MarkdownExporter.render(session, folder: folder)
+        return markdown(session, in: folder, portable: false)
+    }
+
+    private static func markdown(_ session: Session, in folder: URL, portable: Bool) -> String {
+        let body = MarkdownExporter.render(session, folder: portable ? nil : folder)
+        let movie = folder.appendingPathComponent("ecran.mov")
+        guard FileManager.default.fileExists(atPath: movie.path) else { return body }
+        let link = portable ? "ecran.mov" : movie.absoluteString
+        return "[Lire la vidéo](\(link))\n\n" + body
     }
 
     /// What a session puts on the clipboard.
@@ -63,7 +71,9 @@ enum Pipeline {
     static private(set) var lastClip: Clip?
 
     static func clip(of session: Session, in folder: URL) -> Clip {
-        Clip(text: MarkdownExporter.render(session, folder: folder), html: HTMLExporter.render(session),
+        let movie = folder.appendingPathComponent("ecran.mov")
+        let link = FileManager.default.fileExists(atPath: movie.path) ? "<p><a href=\"\(movie.absoluteString)\">Lire la vidéo</a></p>" : ""
+        return Clip(text: markdown(session, in: folder, portable: false), html: HTMLExporter.render(session) + link,
              images: session.annotations.compactMap(\.screenshot).map { folder.appendingPathComponent($0) })
     }
 

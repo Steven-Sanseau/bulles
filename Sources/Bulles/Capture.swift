@@ -42,8 +42,7 @@ enum Capture {
             filter = SCContentFilter(display: display, excludingWindows: content.windows.filter { overlayWindows.contains($0.windowID) })
         }
 
-        let requested = Framing.region(cursor: cursor, element: element, display: bounds, zoom: zoom)
-        let region = stroke.reduce(requested) { $0.union(CGRect(origin: $1, size: CGSize(width: 1, height: 1)).insetBy(dx: -8, dy: -8)) }.intersection(bounds)
+        let region = Framing.strokeRegion(stroke, display: bounds) ?? Framing.region(cursor: cursor, element: element, display: bounds, zoom: zoom)
         let scale = CGFloat(filter.pointPixelScale)
         let configuration = SCStreamConfiguration()
         configuration.sourceRect = region.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
@@ -90,6 +89,7 @@ enum Capture {
         }
 
         var anchor = CGPoint(x: cursor.x * scale, y: CGFloat(height) - cursor.y * scale)
+        if stroke.count > 1 { anchor = CGPoint(x: 15 * scale, y: CGFloat(height) - 15 * scale) }
         if let element {
             let box = toPixels(element).insetBy(dx: -2 * scale, dy: -2 * scale)
             context.setStrokeColor(accent)
