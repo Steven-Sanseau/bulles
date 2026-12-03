@@ -71,23 +71,9 @@ public enum Jev {
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceThumbnailMaxPixelSize: 1024
               ] as CFDictionary) else { return nil }
-        // TypeSafe requires both dimensions to be at least 280 pixels.
-        var upload = image
-        if image.width < 280 || image.height < 280 {
-            let width = max(280, image.width), height = max(280, image.height)
-            guard let canvas = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
-                                         bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                         bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
-            canvas.setFillColor(gray: 0.15, alpha: 1)
-            canvas.fill(CGRect(x: 0, y: 0, width: width, height: height))
-            canvas.draw(image, in: CGRect(x: (width - image.width) / 2, y: (height - image.height) / 2,
-                                          width: image.width, height: image.height))
-            guard let padded = canvas.makeImage() else { return nil }
-            upload = padded
-        }
         let output = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, upload, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
         return CGImageDestinationFinalize(destination) ? output as Data : nil
     }
 }
