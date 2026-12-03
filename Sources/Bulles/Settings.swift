@@ -267,12 +267,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let provider = SpeechSelection.provider
         let language = prefs.string(forKey: "language") ?? "auto"
         let zoom = prefs.object(forKey: "zoom") as? Double ?? 2
-        let jev = prefs.bool(forKey: "jevEnabled")
         var fields = ["settings", provider.name, prefs.string(forKey: "speechModel." + provider.rawValue) ?? provider.defaultModel,
                       language == "auto" ? t("Détection automatique") : language,
                       InterfaceLanguage.choices.first { $0.0 == InterfaceLanguage.preferences.string(forKey:"language") }?.1 ?? t("Langue du système"),
                       "× \(zoom)", t(SessionStore.audioRetention.title), t(SessionStore.imageRetention.title),
-                      (prefs.object(forKey:"pasteImagesToo") as? Bool ?? true) ? "●" : "○", jev ? "●" : "○", jev ? "on" : "",
+                      (prefs.object(forKey:"pasteImagesToo") as? Bool ?? true) ? "●" : "○", "", "",
                       model.message ?? "", ""]
         fields += [model.accessibility, model.screen, model.microphone].map { t($0 ? "Autorisé" : "Autoriser…") }
         for action in ShortcutAction.allCases { fields += [action.title, model.recordingAction == action ? t("Tape le raccourci…") : action.shortcut.display] }
@@ -304,11 +303,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             return
         }
         switch cmd {
-        case "jev": prefs.set(!prefs.bool(forKey:"jevEnabled"),forKey:"jevEnabled")
         case "paste-images": prefs.set(!(prefs.object(forKey:"pasteImagesToo") as? Bool ?? true),forKey:"pasteImagesToo")
-        case "provider-key", "jev-key":
-            guard let key = NSPasteboard.general.string(forType:.string)?.trimmingCharacters(in:.whitespacesAndNewlines), !key.isEmpty else { return }
-            let ok = cmd == "jev-key" ? KeyStore.saveJev(key) : KeyStore.save(key, for:provider)
+        case let command where command.hasPrefix("key "):
+            let key = String(command.dropFirst(4))
+            let ok = !key.isEmpty && !key.contains(where: { $0.isWhitespace }) && KeyStore.save(key, for: provider)
             model.message = InterfaceLanguage.text(ok ? "Clé enregistrée dans le trousseau." : "Échec de l’enregistrement.")
         case "accessibility": model.requestAccessibility()
         case "screen": model.requestScreen()

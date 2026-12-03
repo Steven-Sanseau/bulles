@@ -295,16 +295,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
             self.stream = nil
-            if UserDefaults.standard.bool(forKey: "jevEnabled"), session.annotations.contains(where: { !$0.text.isEmpty }) {
-                do {
-                    guard let key = KeyStore.jevKey else { throw Jev.Unavailable(detail: "ajoute la clé TypeSafe dans les réglages.") }
-                    self.hud.model.notice = InterfaceLanguage.text("Vérification des captures…")
-                    session.annotations = try await Jev.review(session.annotations, in: dir, key: key)
-                } catch {
-                    self.hud.model.warning = "Vérification indisponible. " + error.localizedDescription
-                    self.lastError = self.hud.model.warning
-                }
-            }
             self.annotations = session.annotations
             for annotation in session.annotations where self.hud.model.bubbles.indices.contains(annotation.index - 1) {
                 self.hud.model.bubbles[annotation.index - 1].text = annotation.text

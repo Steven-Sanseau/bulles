@@ -9,8 +9,8 @@ import Theme
 import Ui
 import View
 
-Model : { fields : List(Str), strings : Dict(Str, Str), picker : Str, command : Str, page : U64, draft : Str }
-Action : [State(Str), Send(Str), Pick(Str), Page(U64), Draft(Str), SaveModel]
+Model : { fields : List(Str), strings : Dict(Str, Str), picker : Str, command : Str, page : U64, secret : Str, draft : Str }
+Action : [State(Str), Send(Str), Pick(Str), Page(U64), Draft(Str), Secret(Str), SaveSecret, SaveModel]
 tr = |m, s| m.strings.get(s) ?? s
 at = |m, n| m.fields.get(n) ?? ""
 button = |s, primary, cmd| Shadcn.button({ label: s, primary, on_press: Send(cmd) })
@@ -25,9 +25,15 @@ choices = |key| match key {
     }
     _ => []
 }
+pref_label = |s| Shadcn.typography({text:s,size:14,color:0x292927ff})
 pref = |m, label, value, key| Component.row(12, [
-    Component.flex(1, Shadcn.label(tr(m, label))),
-    Component.fixed(230, if choices(key).is_empty() button(at(m, value), Bool.False, key) else Shadcn.button({ label: at(m, value), primary: Bool.False, on_press: Pick(key) })),
+    Component.flex(1, pref_label(tr(m, label))),
+    Component.fixed(230, if choices(key).is_empty() button(at(m,value),Bool.False,key) else Shadcn.dropdown_menu({
+        title:at(m,value),open:m.picker == key,on_toggle:Pick(if m.picker == key "" else key),
+        options:choices(key).map(|item| { (id,option_label) = item
+            {key:id,label:tr(m,option_label),on_press:Send("select ".concat(key).concat(" ").concat(id))}
+        })
+    })),
 ])
 view : Model -> Component(Action)
 view = |m| {
@@ -38,21 +44,9 @@ view = |m| {
             Shadcn.button_group([button(tr(m, "Annuler"), Bool.False, "cancel"), button(tr(m, "Enregistrer"), Bool.True, "start")])
         )
         }))
-    } else if at(m, 0) == "settings" and m.picker != "" {
-        items = choices(m.picker).map(|option| { (value,label) = option
-            button(tr(m, label), Bool.False, "select ".concat(m.picker).concat(" ").concat(value))
-        })
-        Component.surface({ color: Theme.background, radius: 0, padding: 24 }, Component.vertical({ gap: 8, children: [
-            Kit.heading(tr(m, "Réglages de Bulles")), Shadcn.separator,
-        ].concat(items).append(Shadcn.button({ label: tr(m, "Annuler"), primary: Bool.False, on_press: Pick("") })) }))
     } else if at(m, 0) == "settings" {
-        tabs = ["Capture et transcription", "Autorisations", "Raccourcis"]
-        var $i = 0.U64
-        var $links = []
-        for name in tabs {
-            $links = $links.append(Shadcn.toggle({ label: tr(m, name), pressed: m.page == $i, on_press: Page($i) }))
-            $i = $i + 1
-        }
+        names = ["Capture et transcription","Autorisations","Raccourcis"]
+        tabs = Shadcn.tabs({ value: m.page, on_change: |v| Page(v), options: [0.U64,1,2].map(|i| { key: i.to_str(), value: i, label: tr(m,names.get(i) ?? "") }) })
         rows = if m.page == 1 [
             pref(m, "Accessibilité", 13, "accessibility"), pref(m, "Enregistrement de l'écran", 14, "screen"),
             pref(m, "Microphone", 15, "mic"), button(tr(m, "Relancer Bulles"), Bool.False, "relaunch"),
@@ -61,7 +55,7 @@ view = |m| {
             var $j = 0.U64
             for key in ["record", "annotate", "panel", "paste", "purgeMedia"] {
                 $controls = $controls.append(Component.row(6, [
-                    Component.flex(1, Shadcn.label(at(m, 16 + $j * 2))),
+                    Component.flex(1, pref_label(at(m, 16 + $j * 2))),
                     Component.fixed(128, button(at(m, 17 + $j * 2), Bool.False, "shortcut ".concat(key))),
                     Component.fixed(100, button(tr(m, "Par défaut"), Bool.False, "reset ".concat(key))),
                 ]))
@@ -70,16 +64,14 @@ view = |m| {
             $controls
         } else [
             pref(m, "Transcription", 1, "provider"),
-            Component.row(8, [Component.flex(1, Shadcn.input({ value: m.draft, placeholder: at(m, 2), on_change: |v| Draft(v) })), Component.fixed(120, Shadcn.button({ label: tr(m, "Enregistrer"), primary: Bool.False, on_press: SaveModel }))]),
-            button(tr(m, "Coller la clé API"), Bool.False, "provider-key"),
+            Component.row(8, [Component.fixed(110,pref_label(tr(m,"Modèle"))), Component.flex(1, Shadcn.input({ value: m.draft, placeholder: at(m, 2), on_change: |v| Draft(v) })), Component.fixed(120, Shadcn.button({ label: tr(m, "Enregistrer"), primary: Bool.False, on_press: SaveModel }))]),
+            Component.row(8,[Component.fixed(110,pref_label(tr(m,"Clé API"))),Component.flex(1,Shadcn.password_input({value:m.secret,placeholder:tr(m,"Clé API"),on_change:|v| Secret(v)})),Component.fixed(120,Shadcn.button({label:tr(m,"Enregistrer"),primary:Bool.False,on_press:SaveSecret}))]),
             pref(m, "Langue parlée", 3, "speech"), pref(m, "Langue de l’interface", 4, "language"),
             pref(m, "Zoom de la capture", 5, "zoom"), pref(m, "Audio des enregistrements", 6, "audio"),
             pref(m, "Captures d’écran", 7, "images"), pref(m, "Avec ⌘V, coller les images juste après le texte", 8, "paste-images"),
-            pref(m, "Vérifier les captures avec Jev", 9, "jev"),
-            if at(m, 10) == "on" button(tr(m, "Coller la clé TypeSafe"), Bool.False, "jev-key") else Kit.space,
         ]
-        Component.surface({ color: Theme.background, radius: 0, padding: 18 }, Component.vertical({ gap: 7, children: [
-            Kit.heading(tr(m, "Réglages de Bulles")), Shadcn.button_group($links), Shadcn.separator,
+        Component.surface({ color: 0xf6f6f4ff, radius: 0, padding: 24 }, Component.vertical({ gap: 10, children: [
+            Shadcn.typography({text:tr(m,"Réglages de Bulles"),size:27,color:0x181817ff}), tabs, Shadcn.separator,
         ].concat(rows).append(Kit.caption(at(m, 11))) }))
     } else {
         running = at(m, 1) == "recording"
@@ -112,7 +104,7 @@ view = |m| {
         Component.listen(body_view,"escape",|_| if expanded Send("expand") else Send(""))
 
     }
-    Component.listen(Component.themed(body), "state", |s| State(s))
+    Component.listen(if at(m,0) == "settings" body else Component.themed(body), "state", |s| State(s))
 }
 main! = |args| {
     exe = Env.exe_path!() ?? Path.utf8("")
@@ -126,13 +118,15 @@ main! = |args| {
         if cells.len() == 8 { $strings = $strings.insert(cells.get(0) ?? "", cells.get(col) ?? "") }
     }
     initial : Model
-    initial = { fields: [], strings: $strings, picker: "", page: 0, draft: "", command: "" }
+    initial = { fields: [], strings: $strings, picker: "", page: 0, secret: "", draft: "", command: "" }
     Component.run_with!(initial, view, |m, action| match action {
         State(s) => { ..m, fields: s.split_on("\t") }
         Pick(key) => { ..m, picker: key }
-        Page(n) => { ..m, page: n }
+        Page(n) => { ..m, page: n, secret: "" }
+        Secret(s) => { ..m, secret: s }
+        SaveSecret => if m.secret.trim() == "" m else { ..m, command: "key ".concat(m.secret.trim()), secret: "" }
         Draft(s) => { ..m, draft: s }
-        Send(s) => { ..m, command: s, picker: "", draft: if s.starts_with("select provider ") "" else m.draft }
+        Send(s) => { ..m, command: s, picker: "", secret: if s.starts_with("select provider ") "" else m.secret, draft: if s.starts_with("select provider ") "" else m.draft }
         SaveModel => { ..m, command: "model ".concat(m.draft), draft: "" }
     }, args.contains("--inspect"), |m| {
         if m.command != "" { Stderr.line!("action:".concat(m.command)) ?? {} }

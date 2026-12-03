@@ -11,15 +11,15 @@ import Ui
 import View
 
 Session : { folder : Str, title : Str, order : U64, video : Bool }
-Action : [PasteKey, Dismiss, Home, Library, ShowEdit, Moment(U64), More, Sync, Refresh, Select(U64), Page(U64), Edit(Str), Save, Record, Settings, Reveal, Play, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
+Action : [Dismiss, Home, Library, ShowEdit, Moment(U64), More, Sync, Refresh, Select(U64), Scroll(F32), Height(F32), Section(Bool), Edit(Str), Save, Record, Settings, Reveal, Play, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
 MomentData : { speech : Str, file : Str, time : Str }
-Model : { home : Bool, resources : Str, editing : Bool, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), page : U64, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Check, Read, Write, Launch, Preferences, Folder, Movie, Copy(Str), Keychain] }
+Model : { home : Bool, resources : Str, editing : Bool, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, captures : Bool, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Check, Read, Write, Launch, Preferences, Folder, Movie, Copy(Str)] }
 
 tr = |m, key| m.strings.get(key) ?? key
 
 update : Model, Action -> Model
 update = |m, action| match action {
-	PasteKey => { ..m, request: Keychain }
+
     Dismiss => { ..m, more: Bool.False, confirming: Bool.False }
     Home => { ..m, home: Bool.True }
     Library => { ..m, home: Bool.False }
@@ -28,8 +28,11 @@ update = |m, action| match action {
     Moment(i) => { ..m, moment: i }
 	Sync => { ..m, request: Check }
 	Refresh => if (m.document == m.saved) { ..m, request: Load } else { ..m, notice: tr(m, "Enregistrez les modifications avant d’actualiser.") }
-	Select(n) => if (m.document == m.saved) { ..m, selected: n, page: n // 6, home: Bool.False, confirming: Bool.False, request: Read } else { ..m, notice: tr(m, "Enregistrez les modifications avant de changer de session.") }
-	Page(n) => if m.document != m.saved { ..m, notice: tr(m, "Enregistrez les modifications avant de changer de session.") } else if n*6 < m.sessions.len() { ..m, selected: n*6, page: n, request: Read, confirming: Bool.False } else m
+	Select(n) => if (m.document == m.saved) { ..m, selected: n, home: Bool.False, confirming: Bool.False, request: Read } else { ..m, notice: tr(m, "Enregistrez les modifications avant de changer de session.") }
+    Scroll(offset) => { ..m, offset }
+    Height(height) => { ..m, height }
+    Section(captures) => { ..m, captures }
+
 	Edit(value) => { ..m, document: value }
 	Save => { ..m, request: Write }
 	Record => { ..m, request: Launch }
@@ -71,13 +74,13 @@ display_date = |title| {
     parts = title.split_on("_")
     clock = (parts.get(1) ?? "").split_on("-")
     if clock.len() < 2 { return title }
-    (parts.get(0) ?? "").concat("   ·   ").concat(clock.get(0) ?? "").concat(":").concat(clock.get(1) ?? "")
+    (parts.get(0) ?? "").concat("   ·   ").concat(clock.get(0) ?? "").concat(":").concat(clock.get(1) ?? "").concat(if clock.len() > 2 ":".concat(clock.get(2) ?? "") else "")
 }
 load_doc! = |m| match m.sessions.get(m.selected) {
 	Ok(session) => {
 		folder = Path.utf8(session.folder)
 		content = Path.read_utf8!(folder.join("spec.md")) ?? (Path.read_utf8!(folder.join("session.md")) ?? "")
-		{ ..m, document: content, saved: content, editing: Bool.False, more: Bool.False, moment: 0, moments: parse(content) }
+		{ ..m, document: content, saved: content, editing: Bool.False, more: Bool.False, moment: 0, moments: parse(content), captures: Bool.False }
 	}
 	Err(_) => { ..m, document: "", saved: "", moments: [], moment: 0 }
 }
@@ -110,7 +113,13 @@ perform! = |model| {
                 Ok(previous) => sorted.find_first_index(|entry| entry.folder == previous.folder) ?? 0
                 Err(_) => 0
             }
-            load_doc!({ ..m, sessions: sorted, selected, page: selected // 6, confirming: Bool.False, notice: "" })
+            first = (m.offset / 34).floor_to_u64_try() ?? 0
+            offset = if m.offset <= 0 0 else match m.sessions.get(first) {
+                Ok(anchor) => (sorted.find_first_index(|entry| entry.folder == anchor.folder) ?? first).to_f32()*34 + m.offset-first.to_f32()*34
+                Err(_) => m.offset
+            }
+            next = { ..m,sessions:sorted,selected,offset,confirming:Bool.False,notice:"" }
+            if model.request == Check and m.sessions.get(m.selected).is_ok() and sorted.get(selected).map_ok(|entry| entry.folder) == m.sessions.get(m.selected).map_ok(|entry| entry.folder) { next } else { load_doc!(next) }
 		}
 		Write => match m.sessions.get(m.selected) {
 			Ok(s) => {
@@ -127,14 +136,6 @@ perform! = |model| {
 			ok = match result { Ok(output) => output.require_success().is_ok(), Err(_) => Bool.False }
 			{ ..m, notice: if (ok and model.request == Preferences) "" else if (ok) tr(m, "Confirmez la capture dans Bulles, puis cliquez sur Stylo dans le panneau flottant.") else tr(m, "Impossible d’ouvrir l’enregistreur.") }
 		}
-        Keychain => {
-            helper = Path.utf8(m.resources).join("Bulles.app/Contents/MacOS/Bulles").to_str() ?? ""
-            result = Cmd.new(OsStr.utf8(helper)).arg("--paste-provider-key").capture!()
-            { ..m, notice: match result {
-                Ok(provider) => tr(m,"Clé enregistrée dans le trousseau.").concat(" ").concat(provider.trim())
-                Err(_) => tr(m,"Copiez une clé API, puis réessayez.")
-            } }
-        }
         Copy(kind) => match m.sessions.get(m.selected) {
             Ok(s) => {
                 exe = Env.exe_path!() ?? Path.utf8("")
@@ -144,7 +145,7 @@ perform! = |model| {
                 if ok and kind == "trash" {
                     remaining = m.sessions.keep_if(|entry| entry.folder != s.folder)
                     index = U64.min(m.selected, remaining.len().minus_saturated(1))
-                    load_doc!({ ..m, selected: index, page: index // 6, sessions: remaining, notice: "" })
+                    load_doc!({ ..m, selected: index, sessions: remaining, notice: "" })
                 } else { ..m, notice: if ok tr(m, if kind == "text" "Texte copié" else "Captures copiées") else tr(m, "Fichier indisponible pour cette session.") }
             }
             Err(_) => m
@@ -195,13 +196,13 @@ landing = |m| {
     Component.backdrop(m.resources.concat("/StudioArtwork.jpg"), Component.surface({ color: 0x110d171c, radius: 0, padding: 48 }, hero))
 }
 ink : U32
-ink = 0x20221fff
+ink = 0x181817ff
 muted : U32
-muted = 0x5d635fff
+muted = 0x676762ff
 paper : U32
-paper = 0xf7f7f3ff
+paper = 0xf6f6f4ff
 accent : U32
-accent = 0xdb4e23ff
+accent = 0xc44319ff
 aligned = |label, size, color, centered| {
     line = text(label,size,color)
     body = if centered Component.center(Ui.measure(label,size)+2,line) else line
@@ -210,26 +211,24 @@ aligned = |label, size, color, centered| {
 chip = |s, bg, fg, msg| Component.clickable(Component.surface({ color: bg, radius: 8, padding: 0 }, aligned(s,14,fg,Bool.True)), msg)
 side_link = |s,bg,fg,msg| Component.clickable(Component.surface({ color: bg, radius: 8, padding: 0 },Component.row(0,[Component.fixed(8,Kit.space),Component.flex(1,aligned(s,14,fg,Bool.False))])),msg)
 view : Model -> Component(Action)
-view = |m| {
+view = |m| Component.listen(session_view(m),"height",|s| Height(F32.from_str(s) ?? m.height))
+session_view = |m| {
     if m.home { return Component.listen(Component.themed(landing(m)), "refresh", |_| Sync) }
-    var $index = m.page * 6
-    var $links = []
-    for session in m.sessions.drop_first($index).take_first(6) {
-        $links = $links.append(Component.fixed(38, side_link(display_date(session.title), if $index == m.selected 0xdaddd6ff else 0x00000000, ink, Select($index))))
-        $index = $index + 1
-    }
-    pages = (m.sessions.len() + 5) // 6
-    pager = if pages > 1 [Component.fixed(32, Component.row(6,[
-        Component.fixed(40, if m.page > 0 chip("‹",0xdaddd6ff,ink,Page(m.page-1)) else aligned("‹",14,muted,Bool.True)),
-        Component.flex(1, aligned((m.page+1).to_str().concat(" / ").concat(pages.to_str()),13,ink,Bool.True)),
-        Component.fixed(40, if m.page+1 < pages chip("›",0xdaddd6ff,ink,Page(m.page+1)) else aligned("›",14,muted,Bool.True)),
-    ]))] else []
-    rail = Component.surface({ color: 0xeceee8ff, radius: 0, padding: 20 }, Component.column(6, [
+    # Fixed header, footer, gaps and padding occupy 300 points in the rail.
+    history = Shadcn.virtual_list({ count: m.sessions.len(), height: F32.max(0,m.height-300), row_height: 34.F32, offset: m.offset, on_scroll: |v| Scroll(v),
+        row_at: |index,height| {
+            session = m.sessions.get(index) ?? { title: "", folder: "", video: Bool.False, order: 0 }
+            fill = if index == m.selected 0xe1e1dcff else 0x00000000
+            row = if height >= 19 side_link(display_date(session.title),fill,ink,Select(index)) else Component.clickable(Component.surface({color:fill,radius:4,padding:0},Kit.space),Select(index))
+            Component.keyed(row,session.title)
+        },
+    })
+    rail = Component.surface({ color: 0xf1f1eeff, radius: 0, padding: 20 }, Component.column(6, [
         Component.fixed(34, Component.row(8, [Component.fixed(34, picture(m.resources.concat("/AppIcon.icns"))), Component.flex(1, text("Bulles", 24, ink))])),
         Component.fixed(31, side_link(tr(m,"Studio"),0x00000000,muted,Home)), space(4), Component.fixed(36, chip(tr(m, "Nouvelle capture"),ink,paper,Record)),
         space(20), Component.fixed(20, Component.row(0,[Component.fixed(8,Kit.space),Component.flex(1,text(tr(m,"Sessions"),13,muted))])),
-    ].concat($links).append(Component.flex(1,Kit.space)).concat(pager).concat([ Component.fixed(1, Shadcn.separator),
-        Component.fixed(30, side_link(tr(m, "Coller la clé API"),0x00000000,ink,PasteKey)), Component.fixed(30, side_link(tr(m, "Actualiser"),0x00000000,muted,Refresh)), Component.fixed(30, side_link(tr(m, "Réglages de Bulles"),0x00000000,muted,Settings))])))
+    ].append(Component.flex(1,history)).concat([ Component.fixed(1, Shadcn.separator),
+        Component.fixed(30, side_link(tr(m, "Actualiser"),0x00000000,muted,Refresh)), Component.fixed(30, side_link(tr(m, "Réglages de Bulles"),0x00000000,muted,Settings))])))
     content = match m.sessions.get(m.selected) {
         Err(_) => Component.column(12, [
             Component.flex(1, Component.surface({ color: Theme.sunk, radius: 16, padding: 2 }, picture(m.resources.concat("/StudioArtwork.jpg")))),
@@ -240,19 +239,24 @@ view = |m| {
         Ok(s) => {
             n = m.moments.get(m.moment) ?? { speech: "", file: "", time: "" }
             header = Component.row(8, [Component.flex(1, aligned(tr(m, "Spécification"),30,ink,Bool.False)),
-                Component.fixed(114, chip(tr(m, if m.editing "Enregistrer" else "Modifier"),0xe8eae4ff,ink,if m.editing Save else ShowEdit)),
-                Component.fixed(42, Component.menu_anchor(Component.clickable(Component.surface({ color: 0xe8eae4ff,radius: 8,padding: 0 },Component.center(18,Component.column(0,[
+                Component.fixed(114, chip(tr(m, if m.editing "Enregistrer" else "Modifier"),0xe8e8e4ff,ink,if m.editing Save else ShowEdit)),
+                Component.fixed(42, Component.menu_anchor(Component.clickable(Component.surface({ color: 0xe8e8e4ff,radius: 8,padding: 0 },Component.center(18,Component.column(0,[
                     Component.flex(1,Kit.space),
                     Component.fixed(4,Component.horizontal({ gap: 3,children: [0,1,2].map(|_| Component.surface({ color: ink,radius: 2,padding: 0 },Kit.space)) })),
                     Component.flex(1,Kit.space),
                 ]))), More)))])
+            has_shots = m.moments.any(|note| note.file != "")
+            tabs = Shadcn.tabs({ value: m.captures, on_change: |v| Section(v), options: [{key:"speech",label:tr(m,"Transcription"),value:Bool.False}].concat(if has_shots [{key:"shots",label:tr(m,"Captures d’écran"),value:Bool.True}] else []) })
             display = if m.editing [Component.flex(1, Shadcn.textarea({ value: m.document, on_change: |v| Edit(v) }))]
-                else {
+                                else if !m.captures {
+                    speech = Str.join_with(m.moments.map(|note| note.speech).keep_if(|line| line != ""),"\n\n")
+                    [Component.flex(1, Component.surface({ color: 0xfdfdfbff, radius: 10, padding: 22 },text(speech,17,ink)))]
+                } else {
                     var $i = (m.moment // 4) * 4
                     var $tiles = []
                     for moment in m.moments.drop_first($i).take_first(4) {
                         chosen = $i == m.moment
-                        tile = Component.surface({ color: if chosen 0xffdfcfff else 0xe8eae4ff, radius: 8, padding: 10 }, Component.column(3, [
+                        tile = Component.surface({ color: if chosen 0xffdfcfff else 0xe8e8e4ff, radius: 8, padding: 10 }, Component.column(3, [
                             Component.fixed(19, text(if moment.time == "" tr(m,"Sans capture") else moment.time, 12, if chosen accent else muted)),
                             Component.fixed(22,text(if moment.file == "" tr(m,"Transcription") else moment.file,15,ink)),
                         ]))
@@ -273,14 +277,15 @@ view = |m| {
                         Component.fixed(22,aligned(tr(m,"Transcription"),14,muted,Bool.False)),
                         Component.flex(2,text(n.speech,17,ink)),
                     ].concat(continuation)))
-                    range = if m.moments.len() > 4 Component.row(5, [Component.fixed(32,chip("‹",0xe8eae4ff,ink,Moment(m.moment.minus_saturated(4)))),Component.fixed(32,chip("›",0xe8eae4ff,ink,Moment(U64.min(m.moment+4,m.moments.len()-1))))]) else Kit.space
+                    range = if m.moments.len() > 4 Component.row(5, [Component.fixed(32,chip("‹",0xe8e8e4ff,ink,Moment(m.moment.minus_saturated(4)))),Component.fixed(32,chip("›",0xe8e8e4ff,ink,Moment(U64.min(m.moment+4,m.moments.len()-1))))]) else Kit.space
                     (if m.moments.len() <= 1 [] else [
                         Component.fixed(28,Component.row(8,[Component.flex(1,text(tr(m,"Annotations"),15,muted)),Component.fixed(72,range)])),
                         Component.fixed(62,timeline),
                     ]).append(Component.flex(1,if n.file == "" transcript else Component.row(12,[Component.flex(1,shot),Component.flex(1,transcript)])))
                 }
-            foot = Component.row(8, [Component.fixed(156, chip(tr(m,"Copier le texte"),ink,paper,CopyText)), Component.fixed(150, if s.video chip(tr(m, "Lire la vidéo"),0xe8eae4ff,ink,Play) else Kit.space), Component.flex(1, Kit.space)])
-            Component.column(10, [Component.fixed(20, text(display_date(s.title), 13, muted)), Component.fixed(42, header)].concat(display).append(Component.fixed(38, foot)))
+            date = Component.row(8,[Component.fixed(4,Component.surface({ color: accent,radius: 2,padding: 0 },Kit.space)),Component.flex(1,aligned(display_date(s.title),13,muted,Bool.False))])
+            controls = Component.row(8,[Component.fixed(if has_shots 238 else 132,tabs),Component.flex(1,Kit.space),Component.fixed(138,chip(tr(m,"Copier le texte"),ink,paper,CopyText))].concat(if s.video [Component.fixed(115,chip(tr(m,"Lire la vidéo"),0xe8e8e4ff,ink,Play))] else []))
+            Component.column(14,[Component.fixed(18,date), Component.fixed(42,header),Component.fixed(1,Kit.separator)].concat(if m.editing [] else [Component.fixed(36,controls)]).concat(display))
         }
     }
     main = Component.surface({ color: paper, radius: 0, padding: 30 }, Component.column(8, [Component.flex(1,content)].concat(if m.notice == "" [] else [Component.fixed(20,text(m.notice,13,muted))])))
@@ -290,7 +295,7 @@ view = |m| {
         else [side_link(tr(m, if has_images "Voir les captures" else "Ouvrir le dossier"),paper,ink,Reveal)].concat(if has_images [side_link(tr(m,"Copier les images"),paper,ink,CopyImages)] else []).append(side_link(tr(m,"Mettre à la corbeille"),paper,accent,Trash))
     menu = Component.surface({ color: 0xc9ccc5ff,radius: 9,padding: 1 },Component.surface({ color: paper,radius: 8,padding: 4 }, Component.column(1,items.map(|c| Component.flex(1,c)))))
     screen = if m.more Component.listen(Component.popup(base,menu,218,if items.len() == 2 82 else 118,Dismiss),"escape",|_| Dismiss) else base
-    Component.listen(Component.themed(screen), "refresh", |_| Sync)
+    Component.listen(screen, "refresh", |_| Sync)
 }
 main! = |args| {
 	home = Env.var_str!("HOME") ?? ""
@@ -309,6 +314,6 @@ main! = |args| {
 		}
 	}
 	initial : Model
-	initial = { home: Bool.True, resources: (exe.parent() ?? exe).to_str() ?? "", editing: Bool.False, more: Bool.False, moment: 0, moments: [], confirming: Bool.False, strings: $strings, rtl: language == "ar", root, sessions: [], page: 0, selected: 0, document: "", saved: "", notice: "", request: Load }
+	initial = { home: Bool.True, resources: (exe.parent() ?? exe).to_str() ?? "", editing: Bool.False, more: Bool.False, moment: 0, moments: [], confirming: Bool.False, strings: $strings, rtl: language == "ar", root, sessions: [], offset: 0, height: 660, captures: Bool.False, selected: 0, document: "", saved: "", notice: "", request: Load }
 	Component.run_with!(perform!(initial), view, update, args.contains("--inspect"), perform!)
 }
