@@ -26,8 +26,8 @@ update = |m, action| match action {
     Moment(i) => { ..m, moment: i }
 	Sync => { ..m, request: Check }
 	Refresh => if (m.document == m.saved) { ..m, request: Load } else { ..m, notice: tr(m, "Enregistrez les modifications avant d’actualiser.") }
-	Select(n) => if (m.document == m.saved) { ..m, selected: n, home: Bool.False, confirming: Bool.False, request: Read } else { ..m, notice: tr(m, "Enregistrez les modifications avant de changer de session.") }
-	Page(n) => { ..m, page: n, confirming: Bool.False }
+	Select(n) => if (m.document == m.saved) { ..m, selected: n, page: n // 6, home: Bool.False, confirming: Bool.False, request: Read } else { ..m, notice: tr(m, "Enregistrez les modifications avant de changer de session.") }
+	Page(n) => if m.document != m.saved { ..m, notice: tr(m, "Enregistrez les modifications avant de changer de session.") } else if n*6 < m.sessions.len() { ..m, selected: n*6, page: n, request: Read, confirming: Bool.False } else m
 	Edit(value) => { ..m, document: value }
 	Save => { ..m, request: Write }
 	Record => { ..m, request: Launch }
@@ -104,7 +104,11 @@ perform! = |model| {
 				if sorted == m.sessions { return m }
 				if m.document != m.saved { return { ..m, notice: tr(m, "Nouvelle session disponible. Enregistrez vos modifications, puis actualisez.") } }
 			}
-			load_doc!({ ..m, sessions: sorted, selected: 0, page: 0, confirming: Bool.False, notice: "" })
+			selected = match m.sessions.get(m.selected) {
+                Ok(previous) => sorted.find_first_index(|entry| entry.folder == previous.folder) ?? 0
+                Err(_) => 0
+            }
+            load_doc!({ ..m, sessions: sorted, selected, page: selected // 6, confirming: Bool.False, notice: "" })
 		}
 		Write => match m.sessions.get(m.selected) {
 			Ok(s) => {
@@ -188,24 +192,34 @@ paper : U32
 paper = 0xf7f7f3ff
 accent : U32
 accent = 0xdb4e23ff
-chip = |s, bg, fg, msg| Component.clickable(Component.surface({ color: bg, radius: 8, padding: 8 },text(s,14,fg)), msg)
+aligned = |label, size, color, centered| {
+    line = text(label,size,color)
+    body = if centered Component.center(Ui.measure(label,size)+2,line) else line
+    Component.column(0,[Component.flex(1,Kit.space),Component.fixed(size*1.45,body),Component.flex(1,Kit.space)])
+}
+chip = |s, bg, fg, msg| Component.clickable(Component.surface({ color: bg, radius: 8, padding: 0 }, aligned(s,14,fg,Bool.True)), msg)
+side_link = |s,bg,fg,msg| Component.clickable(Component.surface({ color: bg, radius: 8, padding: 0 },Component.row(0,[Component.fixed(8,Kit.space),Component.flex(1,aligned(s,14,fg,Bool.False))])),msg)
 view : Model -> Component(Action)
 view = |m| {
     if m.home { return Component.listen(Component.themed(landing(m)), "refresh", |_| Sync) }
     var $index = m.page * 6
     var $links = []
     for session in m.sessions.drop_first($index).take_first(6) {
-        $links = $links.append(Component.fixed(38, chip(display_date(session.title), if $index == m.selected 0xdaddd6ff else 0x00000000, ink, Select($index))))
+        $links = $links.append(Component.fixed(38, side_link(display_date(session.title), if $index == m.selected 0xdaddd6ff else 0x00000000, ink, Select($index))))
         $index = $index + 1
     }
     pages = (m.sessions.len() + 5) // 6
-    pager = if pages > 1 [Component.fixed(30, Shadcn.pagination({ page: m.page, pages, on_page: |n| Page(n) }))] else []
+    pager = if pages > 1 [Component.fixed(32, Component.row(6,[
+        Component.fixed(40, if m.page > 0 chip("‹",0xdaddd6ff,ink,Page(m.page-1)) else aligned("‹",14,muted,Bool.True)),
+        Component.flex(1, aligned((m.page+1).to_str().concat(" / ").concat(pages.to_str()),13,ink,Bool.True)),
+        Component.fixed(40, if m.page+1 < pages chip("›",0xdaddd6ff,ink,Page(m.page+1)) else aligned("›",14,muted,Bool.True)),
+    ]))] else []
     rail = Component.surface({ color: 0xeceee8ff, radius: 0, padding: 20 }, Component.column(6, [
         Component.fixed(34, Component.row(8, [Component.fixed(34, picture(m.resources.concat("/AppIcon.icns"))), Component.flex(1, text("Bulles", 24, ink))])),
-        Component.fixed(31, chip(tr(m,"Studio"),0x00000000,muted,Home)), space(4), Component.fixed(36, chip(tr(m, "Nouvelle capture"),ink,paper,Record)),
-        space(20), Component.fixed(19, text(tr(m, "Sessions"), 13, muted)),
-    ].concat($links).concat(pager).concat([Component.flex(1, Kit.space), Component.fixed(1, Shadcn.separator),
-        Component.fixed(30, chip(tr(m, "Actualiser"),0x00000000,muted,Refresh)), Component.fixed(30, chip(tr(m, "Réglages de Bulles"),0x00000000,muted,Settings))])))
+        Component.fixed(31, side_link(tr(m,"Studio"),0x00000000,muted,Home)), space(4), Component.fixed(36, chip(tr(m, "Nouvelle capture"),ink,paper,Record)),
+        space(20), Component.fixed(20, Component.row(0,[Component.fixed(8,Kit.space),Component.flex(1,text(tr(m,"Sessions"),13,muted))])),
+    ].concat($links).append(Component.flex(1,Kit.space)).concat(pager).concat([ Component.fixed(1, Shadcn.separator),
+        Component.fixed(30, side_link(tr(m, "Actualiser"),0x00000000,muted,Refresh)), Component.fixed(30, side_link(tr(m, "Réglages de Bulles"),0x00000000,muted,Settings))])))
     content = match m.sessions.get(m.selected) {
         Err(_) => Component.column(12, [
             Component.flex(1, Component.surface({ color: Theme.sunk, radius: 16, padding: 2 }, picture(m.resources.concat("/StudioArtwork.jpg")))),
@@ -215,7 +229,7 @@ view = |m| {
         ])
         Ok(s) => {
             n = m.moments.get(m.moment) ?? { speech: "", file: "", time: "" }
-            header = Component.row(8, [Component.flex(1, text(tr(m, "Spécification"), 30, ink)),
+            header = Component.row(8, [Component.flex(1, aligned(tr(m, "Spécification"),30,ink,Bool.False)),
                 Component.fixed(114, chip(tr(m, if m.editing "Enregistrer" else "Modifier"),0xe8eae4ff,ink,if m.editing Save else ShowEdit)),
                 Component.fixed(46, chip("•••",0xe8eae4ff,ink,More))])
             tools = if m.confirming [Component.fixed(36, Shadcn.button_group([action_button(tr(m, "Annuler"), Bool.False, CancelTrash), action_button(tr(m, "Mettre à la corbeille"), Bool.True, ConfirmTrash)]))]
@@ -227,31 +241,38 @@ view = |m| {
                     for moment in m.moments.drop_first($i).take_first(4) {
                         chosen = $i == m.moment
                         tile = Component.surface({ color: if chosen 0xffdfcfff else 0xe8eae4ff, radius: 8, padding: 10 }, Component.column(3, [
-                            Component.fixed(19, text(if moment.time == "" ($i+1).to_str() else moment.time, 12, if chosen accent else muted)),
+                            Component.fixed(19, text(if moment.time == "" tr(m,"Sans capture") else moment.time, 12, if chosen accent else muted)),
                             Component.fixed(22,text(if moment.file == "" tr(m,"Transcription") else moment.file,15,ink)),
                         ]))
                         $tiles = $tiles.append(Component.flex(1,Component.clickable(tile,Moment($i))))
                         $i = $i + 1
                     }
-                    timeline = Component.row(5, $tiles)
-                    shot = Component.surface({ color: 0xe7e9e2ff, radius: 14, padding: 14 },picture(if n.file == "" m.resources.concat("/StudioArtwork.jpg") else s.folder.concat("/").concat(n.file)))
-                    transcript = Component.surface({ color: 0xfffffcff, radius: 14, padding: 16 },Component.column(10,[
-                        Component.fixed(22,text(tr(m,"Transcription"),14,muted)),
-                        Component.flex(1,text(n.speech,17,ink)),
+                    timeline = Component.row(12, $tiles)
+                    shot = Component.surface({ color: 0xe7e9e2ff, radius: 12, padding: 12 },Component.column(8,[
+                        Component.fixed(22,aligned(n.file,14,muted,Bool.False)),
+                        Component.flex(1,Component.plain(View.picture_top(s.folder.concat("/").concat(n.file)))),
                     ]))
+                    next = m.moments.get(m.moment+1) ?? { speech: "", file: "", time: "" }
+                    continuation = if n.file != "" and next.file == "" and next.time == "" and next.speech != "" [
+                        Component.fixed(22,aligned(tr(m,"Sans capture"),14,muted,Bool.False)),
+                        Component.flex(1,text(next.speech,17,ink)),
+                    ] else []
+                    transcript = Component.surface({ color: 0xfffffcff, radius: 12, padding: 12 },Component.column(8,[
+                        Component.fixed(22,aligned(tr(m,"Transcription"),14,muted,Bool.False)),
+                        Component.flex(2,text(n.speech,17,ink)),
+                    ].concat(continuation)))
                     range = if m.moments.len() > 4 Component.row(5, [Component.fixed(32,chip("‹",0xe8eae4ff,ink,Moment(m.moment.minus_saturated(4)))),Component.fixed(32,chip("›",0xe8eae4ff,ink,Moment(U64.min(m.moment+4,m.moments.len()-1))))]) else Kit.space
                     [
                         Component.fixed(28,Component.row(8,[Component.flex(1,text(tr(m,"Annotations"),15,muted)),Component.fixed(72,range)])),
                         Component.fixed(62,timeline),
-                        space(4),
-                        Component.flex(1,Component.row(12,[Component.flex(3,shot),Component.flex(2,transcript)])),
+                        Component.flex(1,if n.file == "" transcript else Component.row(12,[Component.flex(1,shot),Component.flex(1,transcript)])),
                     ]
                 }
             foot = Component.row(8, [Component.fixed(156, chip(tr(m,"Copier le texte"),ink,paper,CopyText)), Component.fixed(150, if s.video chip(tr(m, "Lire la vidéo"),0xe8eae4ff,ink,Play) else Kit.space), Component.flex(1, Kit.space)])
             Component.column(10, [Component.fixed(20, text(display_date(s.title), 13, muted)), Component.fixed(42, header)].concat(tools).concat(display).append(Component.fixed(38, foot)))
         }
     }
-    main = Component.surface({ color: paper, radius: 0, padding: 30 }, Component.column(8, [Component.flex(1,content), Component.fixed(20,text(m.notice,13,muted))]))
+    main = Component.surface({ color: paper, radius: 0, padding: 30 }, Component.column(8, [Component.flex(1,content)].concat(if m.notice == "" [] else [Component.fixed(20,text(m.notice,13,muted))])))
     Component.listen(Component.themed(Component.row(0, if m.rtl [Component.flex(1,main),Component.fixed(230,rail)] else [Component.fixed(230,rail),Component.flex(1,main)])), "refresh", |_| Sync)
 }
 main! = |args| {
