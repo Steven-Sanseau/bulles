@@ -8,6 +8,7 @@ import Shadcn
 import Theme
 import Ui
 import View
+import Readout
 
 Model : { fields : List(Str), strings : Dict(Str, Str), picker : Str, command : Str, page : U64, secret : Str, draft : Str }
 Action : [State(Str), Send(Str), Pick(Str), Page(U64), Draft(Str), Secret(Str), SaveSecret, SaveModel]
@@ -93,7 +94,7 @@ view = |m| {
                 Component.fixed(height, Component.surface({ color: Theme.brand, radius: 2, padding: 0 }, Kit.space)),
             ]))
         })
-        header = Component.row(8, [Component.fixed(58, Shadcn.badge(at(m, 2))),
+        header = Component.row(8, [Component.fixed(if at(m,2).to_utf8().len() > 5 96 else 72, Readout.timer(at(m, 2))),
             Component.flex(1, Shadcn.label(tr(m,at(m, 3)))), Component.fixed(68, Component.row(2, levels))])
         speech = Ui.lines(at(m, 4), 385, 14)
         count = if expanded 4 else 2

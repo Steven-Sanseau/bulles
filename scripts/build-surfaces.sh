@@ -5,7 +5,7 @@ kit=${ROC_UI:-"$root/../roc/roc-ui"}
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 cp "$kit"/*.roc "$stage"
-cp "$root"/Studio/{Panel,Ink,Theme}.roc "$stage"
+cp "$root"/Studio/{Panel,Ink,Theme,Readout}.roc "$stage"
 cp -R "$kit/assets" "$stage/"
 compiler=${ROC:-$(command -v roc || echo "$kit/../.tools/roc-macos_apple_silicon-0.1.0/roc")}
 for file in Panel Ink; do
