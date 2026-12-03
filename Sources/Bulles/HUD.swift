@@ -412,6 +412,8 @@ final class HUDController {
     let model = HUDModel()
     let feed = WaveformFeed()
     private var panel: NSPanel?
+    private var hoverTimer: Timer?
+    private var faded = false
 
     var isVisible: Bool { panel?.isVisible ?? false }
     var frame: CGRect { panel?.frame ?? .zero }
@@ -444,10 +446,40 @@ final class HUDController {
             }
         }
         panel?.orderFrontRegardless()
+        updateHover()
+        if hoverTimer == nil {
+            // Sample screen coordinates even when another app or the annotation overlay receives mouse events.
+            let timer = Timer(timeInterval: 0.08, repeats: true) { [weak self] timer in
+                guard let self else { timer.invalidate(); return }
+                self.updateHover()
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            hoverTimer = timer
+        }
     }
 
     func hide() {
+        hoverTimer?.invalidate()
+        hoverTimer = nil
         panel?.orderOut(nil)
+        faded = false
+        panel?.alphaValue = 1
+    }
+
+    private func updateHover() {
+        guard let panel else { return }
+        let frame = panel.frame
+        let point = NSEvent.mouseLocation
+        let corner: CGFloat = 28
+        let nearSide = min(point.x - frame.minX, frame.maxX - point.x) < corner
+        let nearEnd = min(point.y - frame.minY, frame.maxY - point.y) < corner
+        let shouldFade = model.phase == .recording && frame.contains(point) && !(nearSide && nearEnd)
+        guard faded != shouldFade else { return }
+        faded = shouldFade
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.14
+            panel.animator().alphaValue = shouldFade ? 0.18 : 1
+        }
     }
 
     func move(to topLeft: CGPoint) {
