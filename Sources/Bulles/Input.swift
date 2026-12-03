@@ -44,9 +44,10 @@ enum HotKeys {
 /// While annotating, takes the next click and a few keys away from the app under the cursor,
 /// so that choosing an element does not also press it. Needs the Accessibility permission.
 final class InspectTap {
-    var onMouseDown: (() -> Void)?
+    var shouldIntercept: ((CGPoint) -> Bool)?
+    var onMouseDown: ((CGPoint) -> Void)?
     var onDrag: ((CGPoint) -> Bool)?
-    var onMouseUp: (() -> Void)?
+    var onMouseUp: ((CGPoint) -> Void)?
     /// Returns true when the key was used and must not reach the app.
     var onKey: ((Int64) -> Bool)?
 
@@ -88,15 +89,16 @@ final class InspectTap {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
         case .leftMouseDown:
+            guard shouldIntercept?(event.location) != false else { return Unmanaged.passUnretained(event) }
             swallowNextUp = true
-            onMouseDown?()
+            onMouseDown?(event.location)
             return nil
         case .leftMouseDragged:
             if swallowNextUp, onDrag?(event.location) == true { return nil }
         case .leftMouseUp:
             if swallowNextUp {
                 swallowNextUp = false
-                onMouseUp?()
+                onMouseUp?(event.location)
                 return nil
             }
         case .keyDown:

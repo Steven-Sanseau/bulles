@@ -85,6 +85,25 @@ enum AX {
         return hit
     }
 
+    static func selectionDepth(from a: CGPoint, to b: CGPoint, count: Int) -> Int {
+        min(count - 1, Int(hypot(b.x - a.x, b.y - a.y) / 42))
+    }
+
+    static func selectionLevels(at point: CGPoint, startingAt start: AXUIElement? = nil)
+        -> [(element: AXUIElement, frame: CGRect, label: String)] {
+        var levels: [(element: AXUIElement, frame: CGRect, label: String)] = []
+        var node = start ?? AX.element(at: point)
+        for _ in 0..<32 {
+            guard let element = node, AX.role(element) != "AXApplication" else { break }
+            if let frame = AX.frame(element), frame.contains(point),
+               levels.last.map({ frame.contains($0.frame) && $0.frame != frame }) ?? true {
+                levels.append((element, frame, AX.label(element, frame: frame)))
+            }
+            node = AX.parent(element)
+        }
+        return levels
+    }
+
     /// True when macOS gives the application itself in place of its windows. Then no element of that
     /// app can be found. AppKit does this for every app while it believes the lock screen is up:
     /// it reads the notify states `com.apple.sessionagent.shieldWindowIsShowing` and

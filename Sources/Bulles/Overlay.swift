@@ -5,18 +5,23 @@ private final class PenPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
+enum SelectionGesture { case began, moved, ended }
+
 final class OverlayView: NSView {
     private var stroke: [CGPoint] = []
     private var ink = PenStroke()
     var onStroke: (([CGPoint]) -> Void)?
+    var onSelection: ((SelectionGesture, CGPoint) -> Void)?
+    private var interactive: Bool { onSelection != nil || onStroke != nil }
     var onEscape: (() -> Void)?
-    override var acceptsFirstResponder: Bool { onStroke != nil }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { onStroke != nil }
+    override var acceptsFirstResponder: Bool { interactive }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { interactive }
     override func resetCursorRects() {
         super.resetCursorRects()
-        if onStroke != nil { addCursorRect(bounds, cursor: .crosshair) }
+        if interactive { addCursorRect(bounds, cursor: .crosshair) }
     }
     override func mouseDown(with event: NSEvent) {
+        if sendSelection(.began, event) { return }
         guard onStroke != nil else { return }
         let point = convert(event.locationInWindow, from: nil)
         stroke = [point]
@@ -25,6 +30,7 @@ final class OverlayView: NSView {
         needsDisplay = true
     }
     override func mouseDragged(with event: NSEvent) {
+        if sendSelection(.moved, event) { return }
         guard !stroke.isEmpty else { return }
         let point = convert(event.locationInWindow, from: nil)
         let last = stroke[stroke.count - 1]
@@ -36,6 +42,7 @@ final class OverlayView: NSView {
         setNeedsDisplay(dirty)
     }
     override func mouseUp(with event: NSEvent) {
+        if sendSelection(.ended, event) { return }
         guard let window, let onStroke, !stroke.isEmpty else { return }
         let end = convert(event.locationInWindow, from: nil)
         stroke.append(end)
@@ -46,6 +53,12 @@ final class OverlayView: NSView {
             return CGPoint(x: global.x, y: top - global.y)
         })
         needsDisplay = true
+    }
+    private func sendSelection(_ phase: SelectionGesture, _ event: NSEvent) -> Bool {
+        guard let onSelection, let window else { return false }
+        let p = window.convertPoint(toScreen: event.locationInWindow)
+        onSelection(phase, CGPoint(x: p.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - p.y))
+        return true
     }
     override func cancelOperation(_ sender: Any?) { onEscape?() }
     override func keyDown(with event: NSEvent) {
@@ -63,7 +76,7 @@ final class OverlayView: NSView {
             return
         }
         guard let highlight, highlight.intersects(bounds) else { return }
-        let box = NSBezierPath(roundedRect: highlight.insetBy(dx: -1, dy: -1), xRadius: 5, yRadius: 5)
+        let box = NSBezierPath(ovalIn: highlight.insetBy(dx: -2, dy: -2))
         Self.accent.withAlphaComponent(badge == nil ? 0.12 : 0.28).setFill()
         box.fill()
         Self.accent.setStroke()
@@ -91,27 +104,29 @@ final class OverlayView: NSView {
 final class OverlayController {
     private var windows: [NSWindow] = []
 
-    func show(onStroke: (([CGPoint]) -> Void)? = nil, onEscape: (() -> Void)? = nil) {
+    func show(onStroke: (([CGPoint]) -> Void)? = nil, onSelection: ((SelectionGesture, CGPoint) -> Void)? = nil, onEscape: (() -> Void)? = nil) {
         hide()
+        let interactive = onStroke != nil || onSelection != nil
         for screen in NSScreen.screens {
             let window = PenPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             window.isOpaque = false
-            window.backgroundColor = onStroke == nil ? .clear : NSColor.black.withAlphaComponent(0.01)
+            window.backgroundColor = !interactive ? .clear : NSColor.black.withAlphaComponent(0.01)
             window.hasShadow = false
-            window.ignoresMouseEvents = onStroke == nil
-            window.level = onStroke == nil ? .screenSaver : .floating
+            window.ignoresMouseEvents = !interactive
+            window.level = !interactive ? .screenSaver : .floating
             window.hidesOnDeactivate = false
             window.isReleasedWhenClosed = false
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             let canvas = OverlayView(frame: CGRect(origin: .zero, size: screen.frame.size))
+            canvas.onSelection = onSelection
             canvas.onStroke = onStroke
             canvas.onEscape = onEscape
             window.contentView = canvas
-            if onStroke != nil { window.makeFirstResponder(canvas) }
+            if interactive { window.makeFirstResponder(canvas) }
             window.setAccessibilityIdentifier(AX.overlayIdentifier)
             window.orderFrontRegardless()
             windows.append(window)
-            if onStroke != nil && screen.frame.contains(NSEvent.mouseLocation) { window.makeKey() }
+            if interactive && screen.frame.contains(NSEvent.mouseLocation) { window.makeKey() }
         }
     }
 

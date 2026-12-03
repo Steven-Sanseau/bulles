@@ -95,7 +95,7 @@ enum Capture {
             let box = toPixels(element).insetBy(dx: -2 * scale, dy: -2 * scale)
             context.setStrokeColor(accent)
             context.setLineWidth(3 * scale)
-            context.addPath(CGPath(roundedRect: box, cornerWidth: 6 * scale, cornerHeight: 6 * scale, transform: nil))
+            context.addEllipse(in: box)
             context.strokePath()
             anchor = CGPoint(x: box.minX, y: box.maxY)
         }

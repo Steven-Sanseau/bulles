@@ -8,7 +8,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var movie: SpecMovie?
     private var starting = false
     private var videoSpec = false
-    private var stroke: [CGPoint] = []
+    private final class Drag {
+        let origin: CGPoint
+        var point: CGPoint
+        var releasedAt: Int?
+        var levels: [(element: AXUIElement, frame: CGRect, label: String)]?
+        init(_ point: CGPoint) { origin = point; self.point = point }
+    }
+    private var drag: Drag?
+    private var hoverGeneration = 0
     private let capture = AudioCapture()
     private let hud = HUDController()
     private let watchdog = Watchdog()
@@ -55,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         image.accessibilityDescription = "Bulles"
         return image
     }()
-    private static let hint = "clic = bulle  ·  ↑ parent  ·  esc"
+    private static let hint = "glisser = parent  ·  esc"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -92,8 +100,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.sessions.show(selecting: self.lastDir)
         }
 
-        tap.onMouseDown = { [weak self] in self?.annotate() }
-        tap.onMouseUp = { [weak self] in DispatchQueue.main.async { self?.exitInspect(flash: true) } }
+        tap.shouldIntercept = { [weak self] point in
+            guard let self, self.videoSpec, self.hud.isVisible else { return true }
+            let local = CGPoint(x: point.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - point.y)
+            return !self.hud.frame.contains(local)
+        }
+        tap.onMouseDown = { [weak self] in self?.select(.began, at: $0) }
+        tap.onDrag = { [weak self] in self?.select(.moved, at: $0); return true }
+        tap.onMouseUp = { [weak self] in self?.select(.ended, at: $0) }
         tap.onKey = { [weak self] code in
             guard let self, self.inspecting else { return false }
             switch Int(code) {
@@ -136,7 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard urls.contains(where: { $0.absoluteString == "bulles://video-spec" }), !capture.isRecording, !processing, !starting else { return }
         let alert = NSAlert()
         alert.messageText = "Enregistrer une spécification vidéo ?"
-        alert.informativeText = "Bulles enregistre l’écran sous le pointeur et le micro. Pendant la capture, cliquez sur Stylo et entourez une zone. Chaque tracé crée une capture."
+        alert.informativeText = "Bulles enregistre l’écran sous le pointeur et le micro. Pendant la capture, cliquez sur Sélectionner, puis glissez pour entourer un composant ou son parent. Relâchez pour capturer."
         alert.addButton(withTitle: "Enregistrer")
         alert.addButton(withTitle: "Annuler")
         application.activate(ignoringOtherApps: true)
@@ -380,23 +394,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func enterInspect() {
         guard !inspecting else { return }
-        if videoSpec {
-            inspecting = true
-            hud.model.inspecting = true
-            chain = []
-            currentFrame = nil
-            currentLabel = "Zone dessinée"
-            overlay.show(onStroke: { [weak self] points in
-                guard let self, self.inspecting, self.capture.isRecording else { return }
-                self.stroke = points
-                self.annotate()
-                self.stroke = []
-            }, onEscape: { [weak self] in self?.exitInspect(flash: false) })
-            hud.show()
-            return
-        }
-        guard tap.start() else {
-            lastError = "Impossible d'intercepter le clic : vérifie l'autorisation Accessibilité."
+        let useTap = AXIsProcessTrusted() && tap.start()
+        if !videoSpec && !useTap {
+            lastError = "Impossible d’intercepter le clic : vérifie l’autorisation Accessibilité."
             return
         }
         inspecting = true
@@ -404,15 +404,73 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         chain = []
         currentFrame = nil
         currentLabel = nil
-        overlay.show()
+        if !useTap {
+            overlay.show(onSelection: { [weak self] phase, point in self?.select(phase, at: point) },
+                         onEscape: { [weak self] in self?.exitInspect(flash: false) })
+        } else { overlay.show() }
+        if videoSpec { hud.show() }
         let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.hoverTick() }
         RunLoop.main.add(timer, forMode: .common)
         hoverTimer = timer
     }
 
+    private func select(_ phase: SelectionGesture, at point: CGPoint) {
+        guard inspecting else { return }
+        if phase == .began {
+            hoverGeneration += 1
+            let gesture = Drag(point)
+            drag = gesture
+            // Respect a parent previously selected with the keyboard.
+            let start = chain.count > 1 && currentFrame?.contains(point) == true ? chain.last : nil
+            let session = sessionDir
+            axQueue.async {
+                let levels = AX.selectionLevels(at: point, startingAt: start)
+                DispatchQueue.main.async {
+                    guard self.inspecting, self.sessionDir == session, self.drag === gesture || gesture.releasedAt != nil else { return }
+                    gesture.levels = levels
+                    self.updateDrag(gesture)
+                }
+            }
+        } else if let drag, drag.releasedAt == nil {
+            drag.point = point
+            if phase == .ended { drag.releasedAt = capture.timeMs }
+            updateDrag(drag)
+        }
+    }
+
+    private func updateDrag(_ gesture: Drag) {
+        guard let levels = gesture.levels else { return }
+        let a = gesture.origin, b = gesture.point
+        let element: AXUIElement?
+        let frame: CGRect
+        let label: String
+        if !levels.isEmpty {
+            let depth = AX.selectionDepth(from: a, to: b, count: levels.count)
+            (element, frame, label) = levels[depth]
+        } else {
+            element = nil
+            let width = max(12, abs(b.x - a.x)), height = max(12, abs(b.y - a.y))
+            frame = CGRect(x: (a.x + b.x - width) / 2, y: (a.y + b.y - height) / 2, width: width, height: height)
+            label = "Zone"
+        }
+        if drag === gesture {
+            chain = element.map { [$0] } ?? []
+            show(frame: frame, label: label)
+        }
+        if let time = gesture.releasedAt {
+            annotate(at: a, time: time, element: element, frame: frame, label: label)
+            guard drag === gesture else { return }
+            drag = nil
+            if videoSpec { chain = [] }
+            else { DispatchQueue.main.async { self.exitInspect(flash: true) } }
+        }
+    }
+
     private func exitInspect(flash: Bool) {
         guard inspecting else { return }
         inspecting = false
+        drag = nil
+        hoverGeneration += 1
         hud.model.inspecting = false
         hoverTimer?.invalidate()
         hoverTimer = nil
@@ -428,10 +486,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func hoverTick() {
-        guard inspecting, !hoverBusy else { return }
+        guard inspecting, drag == nil, !hoverBusy else { return }
         let point = AX.cursor()
         // A parent chosen with the up arrow stays selected while the cursor is inside it.
         if chain.count > 1, let frame = currentFrame, frame.contains(point) { return }
+        let generation = hoverGeneration
         hoverBusy = true
         axQueue.async {
             let element = AX.element(at: point)
@@ -447,7 +506,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             DispatchQueue.main.async {
                 self.hoverBusy = false
-                guard self.inspecting else { return }
+                guard self.inspecting, self.hoverGeneration == generation else { return }
                 self.chain = element.map { [$0] } ?? []
                 self.show(frame: frame, label: label)
                 if blocked, self.hud.model.warning == nil {
@@ -504,19 +563,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Called on the click that ends annotation mode: creates the bubble.
-    private func annotate() {
+    private func annotate(at cursor: CGPoint, time: Int, element: AXUIElement?, frame: CGRect, label: String) {
         guard capture.isRecording, let dir = sessionDir else { return }
-        let time = capture.timeMs
         let index = annotations.count + 1
-        let element = chain.last
-        let frame = currentFrame
-        let ink = stroke
-        let cursor = ink.first ?? AX.cursor()
         let inBulles = element.map { AX.pid($0) == getpid() } ?? false
         let overlayWindows = overlay.windowIDs
         annotations.append(Annotation(index: index, timeMs: time))
         overlay.update(frame: frame, label: "", badge: index)
-        hud.model.bubbles.append(HUDModel.Bubble(id: index, label: currentLabel ?? "Point à l'écran"))
+        hud.model.bubbles.append(HUDModel.Bubble(id: index, label: label))
         refreshLive()
 
         let fileName = String(format: "%02d.png", index)
@@ -531,7 +585,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let failure: String?
             do {
                 try await Capture.shot(cursor: cursor, element: frame, badge: index, zoom: zoom,
-                                       hideOwnWindows: !inBulles, overlayWindows: overlayWindows, stroke: ink,
+                                       hideOwnWindows: !inBulles, overlayWindows: overlayWindows,
                                        to: dir.appendingPathComponent(fileName))
                 screenshot = fileName
                 failure = nil

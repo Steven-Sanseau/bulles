@@ -74,7 +74,7 @@ perform! = |model| {
 			route = if (model.request == Preferences) "bulles://settings" else "bulles://video-spec"
 			result = Cmd.new("/usr/bin/open").args(["-a", OsStr.utf8(recorder), OsStr.utf8(route)]).run!()
 			ok = match result { Ok(output) => output.require_success().is_ok(), Err(_) => Bool.False }
-			{ ..m, notice: if (ok and model.request == Preferences) "" else if (ok) "Confirmez la capture dans Bulles, puis cliquez sur Stylo dans le panneau flottant." else "Impossible d’ouvrir l’enregistreur." }
+			{ ..m, notice: if (ok and model.request == Preferences) "" else if (ok) "Confirmez la capture dans Bulles, puis cliquez sur Sélectionner dans le panneau flottant." else "Impossible d’ouvrir l’enregistreur." }
 		}
 		Folder | Movie => match m.sessions.get(m.selected) {
 			Ok(s) => {
