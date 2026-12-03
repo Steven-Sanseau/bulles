@@ -41,13 +41,17 @@ enum Pipeline {
     /// folder can be moved or sent as it is).
     /// - Returns: the Markdown for the clipboard, with absolute image paths.
     static func write(_ session: Session, to folder: URL) throws -> String {
+        try persist(session, to: folder)
+        return clip(of: session, in: folder).text
+    }
+
+    static func persist(_ session: Session, to folder: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
         try encoder.encode(session).write(to: folder.appendingPathComponent("session.json"), options: .atomic)
         try markdown(session, in: folder)
             .write(to: folder.appendingPathComponent("session.md"), atomically: true, encoding: .utf8)
-        return clip(of: session, in: folder).text
     }
 
     private static func markdown(_ session: Session, in folder: URL) -> String {

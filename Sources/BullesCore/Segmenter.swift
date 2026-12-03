@@ -56,8 +56,8 @@ public enum Segmenter {
 
     /// The end of a text, cut at a word, for a place that only has room for the latest words.
     public static func tail(_ text: String, limit: Int) -> String {
-        guard text.count > limit else { return text }
         let end = text.suffix(limit)
+        guard end.startIndex != text.startIndex else { return text }
         guard let space = end.firstIndex(of: " ") else { return "…" + end }
         return "…" + end[end.index(after: space)...]
     }

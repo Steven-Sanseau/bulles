@@ -191,11 +191,17 @@ final class HUDController {
             let value: Float = index < feed.bands.count && CACurrentMediaTime() - feed.updatedAt < 0.4 ? feed.bands[index] : 0
             return String(Int(2 + min(1, max(0, value)) * 13))
         }.joined(separator: ",")
-        let previews = model.bubbles.reversed().compactMap { $0.captureFailed ? nil : $0.imageURL?.path }.prefix(3).reversed()
+        var previews: [String] = []
+        for bubble in model.bubbles.reversed() {
+            if !bubble.captureFailed, let path = bubble.imageURL?.path {
+                previews.append(path)
+                if previews.count == 3 { break }
+            }
+        }
         let fields = ["hud", String(describing: model.phase), String(format: "%d:%02d", model.seconds / 60, model.seconds % 60),
                       status, model.warning ?? Segmenter.tail(model.liveText, limit: model.expanded ? 220 : 80),
                       model.inspecting ? "on" : "", model.penAvailable ? "on" : "", model.expanded ? "on" : "", levels]
-            + [String(previews.count)] + Array(previews)
+            + [String(previews.count)] + previews.reversed()
             + model.bubbles.suffix(3).map { "#\($0.id)  " + $0.text }
         guard previous != fields else { return }
         previous = fields

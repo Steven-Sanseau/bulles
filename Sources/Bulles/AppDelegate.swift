@@ -8,7 +8,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var confirmation: NSWindow?
     private var movie: SpecMovie?
+    private var quitting = false
     private var starting = false
+    private var queuedToggles = 0
+    private var closingMovie: Task<String?, Never>?
     private var videoSpec = false
     private final class Drag {
         let origin: CGPoint
@@ -30,9 +33,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // Current session.
     private var sessionDir: URL?
     private var startedAt = Date()
-    private var annotations: [Annotation] = []
+    // Pending screenshots and the exporter retain their own recording after the next start.
+    private final class CaptureNotes { var items: [Annotation] = [] }
+    private var notes = CaptureNotes()
     private var pending: [Task<Void, Never>] = []
-    private var processing = false
+    private var refreshScheduled = false
+    private var finishingCount = 0
+    private var processing: Bool { finishingCount > 0 }
     private var clock: Timer?
     /// Live transcription of the current session, and the words it has heard so far.
     private var stream: LiveSpeech?
@@ -80,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         watchdog.start()
 
-        hud.model.onStop = { [weak self] in self?.toggleRecording() }
+        hud.model.onStop = { [weak self] in self?.stopRecording() }
         hud.model.onAnnotate = { [weak self] in self?.toggleInspect() }
         hud.model.onHide = { [weak self] in self?.hud.hide() }
         hud.model.onShowSessions = { [weak self] in
@@ -114,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func application(_ application: NSApplication, open urls: [URL]) {
         if urls.contains(where: { $0.absoluteString == "bulles://settings" }) { settings.show(); return }
-        guard urls.contains(where: { $0.absoluteString == "bulles://video-spec" }), !capture.isRecording, !processing, !starting else { return }
+        guard urls.contains(where: { $0.absoluteString == "bulles://video-spec" }), !capture.isRecording, !starting else { return }
         if let confirmation, confirmation.isVisible { confirmation.makeKeyAndOrderFront(nil); return }
         guard let resources = Bundle.main.resourceURL,
               let view = try? RocSurface(resources: resources, engineName: "panel", onAction: { [weak self] action in
@@ -136,12 +143,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func startVideoSpec() {
-        guard !capture.isRecording, !processing, !starting else { return }
+        guard !capture.isRecording, !starting else { return }
         videoSpec = true
         startRecording { [weak self] started in if !started { self?.videoSpec = false } }
     }
 
     @objc private func toggleRecording() {
+        if starting {
+            queuedToggles += 1
+            return
+        }
         if capture.isRecording {
             stopRecording()
         } else {
@@ -150,7 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func startRecording(_ completion: @escaping (Bool) -> Void) {
-        guard !starting, !processing, !capture.isRecording else { completion(false); return }
+        guard !quitting, !starting, !capture.isRecording else { completion(false); return }
         // The Studio recorder also serves the global Record and Annotate shortcuts.
         if Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent())?.bundleIdentifier == "app.bulles.Studio" {
             videoSpec = true
@@ -163,7 +174,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hud.model.penAvailable = videoSpec
         hud.show()
         Task { @MainActor in
-            defer { starting = false }
+            defer {
+                starting = false
+                while queuedToggles > 0 && !starting && !quitting {
+                    queuedToggles -= 1
+                    toggleRecording()
+                }
+                if quitting {
+                    stopRecording()
+                    finishQuitIfReady()
+                }
+            }
             do {
                 guard await AVCaptureDevice.requestAccess(for: .audio) else {
                     throw NSError(domain: "Bulles", code: 1, userInfo: [NSLocalizedDescriptionKey: "Autorisez le microphone dans Réglages Système → Confidentialité et sécurité."])
@@ -173,9 +194,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
                 let formatter = DateFormatter()
                 formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss-SSS"
-                let dir = sessionsRoot.appendingPathComponent(formatter.string(from: Date()))
-                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                var timestamp = Date()
+                let fm = FileManager.default
+                try fm.createDirectory(at: sessionsRoot, withIntermediateDirectories: true)
+                var dir = sessionsRoot.appendingPathComponent(formatter.string(from: timestamp))
+                while true {
+                    do {
+                        try fm.createDirectory(at: dir, withIntermediateDirectories: false)
+                        break
+                    } catch CocoaError.fileWriteFileExists {
+                        timestamp.addTimeInterval(0.001)
+                        dir = sessionsRoot.appendingPathComponent(formatter.string(from: timestamp))
+                    }
+                }
                 if videoSpec {
+                    _ = await closingMovie?.value
+                    closingMovie = nil
                     let recorder = SpecMovie()
                     try await recorder.start(at: dir.appendingPathComponent("ecran.mov"))
                     movie = recorder
@@ -184,7 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 try capture.start(to: dir.appendingPathComponent("audio.wav"))
                 sessionDir = dir
                 startedAt = Date()
-                annotations = []
+                notes = CaptureNotes()
                 pending = []
                 lastError = nil
                 hud.model.phase = .recording
@@ -193,10 +227,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 hud.show()
                 completion(true)
             } catch {
+                queuedToggles = 0
                 stream?.cancel()
                 stream = nil
                 if let recorder = movie { try? await recorder.stop() }
                 movie = nil
+                _ = await closingMovie?.value
                 settings.protectCredentials(false)
                 lastError = error.localizedDescription
                 hud.model.phase = .done
@@ -214,7 +250,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hud.model.recordShortcut = ShortcutAction.record.shortcut.display
         hud.model.annotateShortcut = ShortcutAction.annotate.shortcut.display
         hud.feed.clear()
-        capture.onSpectrum = { [weak self] bands in self?.hud.feed.push(bands) }
+        let generation = panelGeneration
+        capture.onSpectrum = { [weak self] bands in
+            guard let self, self.panelGeneration == generation, self.capture.isRecording else { return }
+            self.hud.feed.push(bands)
+        }
 
         let language = UserDefaults.standard.string(forKey: "language") ?? "auto"
         let selection = SpeechSelection(language: language)
@@ -228,12 +268,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let stream = selection.stream(key: key)
         stream.onWords = { [weak self, weak stream] words in
-            guard let self, self.stream === stream else { return }
+            guard let self, let stream, self.stream === stream else { return }
             self.liveWords = words
             self.refreshLive()
         }
         stream.onState = { [weak self, weak stream] state in
-            guard let self, self.stream === stream, self.capture.isRecording else { return }
+            guard let self, let stream, self.stream === stream, self.capture.isRecording else { return }
             switch state {
             case .connecting: self.hud.model.live = .connecting
             case .live: self.hud.model.live = .live
@@ -250,10 +290,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Puts the words heard so far into their bubbles and shows the result in the panel.
     private func refreshLive() {
-        let pieces = Segmenter.split(words: liveWords, clicksMs: annotations.map(\.timeMs))
+        let pieces = Segmenter.split(words: liveWords, clicksMs: notes.items.map(\.timeMs))
         for (i, words) in pieces.bubbles.enumerated() where hud.model.bubbles.indices.contains(i) {
             let text = Segmenter.text(words)
-            annotations[i].text = text
+            notes.items[i].text = text
             if hud.model.bubbles[i].text != text { hud.model.bubbles[i].text = text }
         }
         hud.model.rest = Segmenter.text(pieces.rest)
@@ -265,25 +305,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         exitInspect()
         let duration = capture.stop()
         clock?.invalidate()
-        processing = true
+        finishingCount += 1
         hud.model.phase = .finishing
         refreshStatus()
 
+        let generation = panelGeneration
         let started = startedAt
         let tasks = pending
-        pending = []
+        let capturedNotes = notes
         let stream = self.stream
         let selection = recordingSpeech
+        let recorder = movie
+        pending = []
+        self.stream = nil
+        movie = nil
+        sessionDir = nil
+        videoSpec = false
+        let previousClose = closingMovie
+        let close = Task { @MainActor () -> String? in
+            _ = await previousClose?.value
+            do { try await recorder?.stop(); return nil }
+            catch { return "Vidéo indisponible : " + error.localizedDescription }
+        }
+        closingMovie = close
         Task { @MainActor in
-            if let movie = self.movie {
-                do { try await movie.stop() }
-                catch { self.hud.model.warning = "Vidéo indisponible : \(error.localizedDescription)" }
+            defer {
+                self.finishingCount -= 1
+                self.refreshStatus()
+                self.finishQuitIfReady()
             }
-            self.movie = nil
-            self.settings.protectCredentials(false)
-            self.videoSpec = false
+            let videoWarning = await close.value
+            if generation == self.panelGeneration {
+                self.settings.protectCredentials(false)
+                if let videoWarning { self.hud.model.warning = videoWarning }
+            }
             for task in tasks { await task.value }
-            var session = Session(startedAt: started, durationMs: duration, annotations: self.annotations)
+            var session = Session(startedAt: started, durationMs: duration, annotations: capturedNotes.items)
             if let words = await stream?.finish(timeout: 8), (!words.isEmpty || stream is FileSpeechStream) {
                 // The live transcript is complete: what was on screen is what gets exported.
                 Pipeline.apply(words, to: &session)
@@ -293,20 +350,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     Pipeline.apply(transcript.words, language: transcript.language, to: &session)
                 } catch {
                     session.transcriptionError = error.localizedDescription
-                    self.lastError = error.localizedDescription
-                    self.hud.model.warning = error.localizedDescription
+                    if generation == self.panelGeneration {
+                        self.lastError = error.localizedDescription
+                        self.hud.model.warning = error.localizedDescription
+                    }
                 }
             }
-            self.stream = nil
-            self.annotations = session.annotations
-            for annotation in session.annotations where self.hud.model.bubbles.indices.contains(annotation.index - 1) {
-                self.hud.model.bubbles[annotation.index - 1].text = annotation.text
-            }
-            self.hud.model.rest = session.rest
             do {
-                _ = try Pipeline.write(session, to: dir)
-                DistributedNotificationCenter.default().postNotificationName(Notification.Name("app.bulles.Studio.refresh"), object: nil, userInfo: nil, deliverImmediately: true)
-                let clip = Pipeline.clip(of: session, in: dir)
+                let finished = session
+                let clip = try await Task.detached(priority: .utility) {
+                    try Pipeline.persist(finished, to: dir)
+                    return Pipeline.clip(of: finished, in: dir)
+                }.value
+                self.notifyStudio()
+                SessionStore.scheduleCleanup()
+                guard self.panelGeneration == generation else { return }
+                for annotation in session.annotations where self.hud.model.bubbles.indices.contains(annotation.index - 1) {
+                    self.hud.model.bubbles[annotation.index - 1].text = annotation.text
+                }
+                self.hud.model.rest = session.rest
                 self.lastDir = dir
                 Pipeline.copy(clip, .text)
                 self.followUp.arm(clip)
@@ -316,16 +378,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.hud.model.hint = images == 0 || clip.text.isEmpty ? nil : "\(key) colle le texte, puis \(images > 1 ? "les \(images) images" : "l'image")"
                 NSSound(named: "Glass")?.play()
             } catch {
+                guard self.panelGeneration == generation else {
+                    NSLog("Bulles: session write failed for %@: %@", dir.lastPathComponent,error.localizedDescription)
+                    return
+                }
                 self.lastError = error.localizedDescription
                 self.hud.model.notice = InterfaceLanguage.text("Session non enregistrée")
                 self.hud.model.warning = error.localizedDescription
             }
             self.hud.model.phase = .done
             self.hud.model.revision += 1
-            self.sessionDir = nil
-            self.processing = false
-            self.refreshStatus()
-            SessionStore.scheduleCleanup()
+
 
             // A problem must be seen, even when the panel was hidden. Otherwise confirm the copy
             // for a moment, then leave the screen.
@@ -338,6 +401,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if self.panelGeneration == generation { self.hud.hide() }
                 }
             }
+        }
+    }
+
+    private func notifyStudio() {
+        guard !refreshScheduled else { return }
+        refreshScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            self.refreshScheduled = false
+            DistributedNotificationCenter.default().postNotificationName(Notification.Name("app.bulles.Studio.refresh"), object: nil, userInfo: nil, deliverImmediately: true)
         }
     }
 
@@ -427,10 +499,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func annotate(at cursor: CGPoint, time: Int, element: AXUIElement?, frame: CGRect?, label: String,
                           stroke: [CGPoint] = [], contour: ComponentContour = ComponentContour()) {
         guard capture.isRecording, let dir = sessionDir else { return }
-        let index = annotations.count + 1
+        let capturedNotes = notes
+        let index = capturedNotes.items.count + 1
         let inBulles = element.map { AX.pid($0) == getpid() } ?? false
         let overlayWindows = overlay.windowIDs
-        annotations.append(Annotation(index: index, timeMs: time))
+        capturedNotes.items.append(Annotation(index: index, timeMs: time))
         overlay.update(frame: frame, label: "", badge: index, contour: contour)
         hud.model.bubbles.append(HUDModel.Bubble(id: index, label: label))
         refreshLive()
@@ -459,9 +532,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let thumbnail = screenshot == nil ? nil : HUDModel.thumbnail(imageURL)
             let info = await described
             await MainActor.run { [weak self] in
-                guard let self, self.annotations.indices.contains(index - 1) else { return }
-                self.annotations[index - 1].element = info
-                self.annotations[index - 1].screenshot = screenshot
+                capturedNotes.items[index - 1].element = info
+                capturedNotes.items[index - 1].screenshot = screenshot
+                guard let self, self.notes === capturedNotes, !self.starting else { return }
                 if let failure {
                     self.lastError = failure
                     self.hud.model.warning = failure
@@ -488,7 +561,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if hud.model.seconds != seconds { hud.model.seconds = seconds }
             hud.model.blink.toggle()
             button.contentTintColor = .systemRed
-            button.title = String(format: " %d:%02d · %d", seconds / 60, seconds % 60, annotations.count)
+            button.title = String(format: " %d:%02d · %d", seconds / 60, seconds % 60, notes.items.count)
         } else if processing {
             button.contentTintColor = nil
             button.title = " Transcription…"
@@ -511,19 +584,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         if processing {
             add(InterfaceLanguage.text("Transcription en cours…"), nil)
-        } else if capture.isRecording {
+        }
+        if capture.isRecording {
             add(InterfaceLanguage.text("Arrêter et transcrire    ") + ShortcutAction.record.shortcut.display, #selector(toggleRecording))
         } else {
             add(InterfaceLanguage.text("Démarrer l'enregistrement    ") + ShortcutAction.record.shortcut.display, #selector(toggleRecording))
         }
-        add(InterfaceLanguage.text("Annoter un élément    ") + ShortcutAction.annotate.shortcut.display, #selector(toggleInspect), enabled: !processing)
+        add(InterfaceLanguage.text("Annoter un élément    ") + ShortcutAction.annotate.shortcut.display, #selector(toggleInspect), enabled: !starting)
         menu.addItem(.separator())
         if capture.isRecording || processing {
             add((hud.isVisible ? InterfaceLanguage.text("Masquer le panneau    ") : InterfaceLanguage.text("Afficher le panneau    ")) + ShortcutAction.panel.shortcut.display,
                 #selector(togglePanel))
             menu.addItem(.separator())
         }
-        if !capture.isRecording && !processing { add(InterfaceLanguage.text("Nouvelle spécification vidéo…"), #selector(startVideoSpec)) }
+        if !capture.isRecording && !starting { add(InterfaceLanguage.text("Nouvelle spécification vidéo…"), #selector(startVideoSpec)) }
         add(InterfaceLanguage.text("Enregistrements…"), #selector(showSessions))
         add(InterfaceLanguage.text("Coller le dernier : texte puis images    ") + ShortcutAction.paste.shortcut.display, #selector(pasteLast))
         add(InterfaceLanguage.text("Copier le dernier prompt"), #selector(copyLastText))
@@ -596,8 +670,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func askForKey() { settings.show() }
 
-    @objc private func quit() {
-        if capture.isRecording { _ = capture.stop() }
-        NSApp.terminate(nil)
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard starting || capture.isRecording || processing else { return .terminateNow }
+        quitting = true
+        queuedToggles = 0
+        stopRecording()
+        return .terminateLater
     }
+
+    private func finishQuitIfReady() {
+        if quitting && !starting && !processing && !capture.isRecording {
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+    }
+
+    @objc private func quit() { NSApp.terminate(nil) }
 }

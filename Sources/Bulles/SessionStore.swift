@@ -57,10 +57,17 @@ enum SessionStore {
     }
 
     static let maintenance = DispatchQueue(label: "app.bulles.retention", qos: .utility)
+    // Accessed only on the serial maintenance queue.
+    private static var cleanupScheduled = false
     static func scheduleCleanup() {
         maintenance.async {
-            cleanAudio()
-            cleanImages()
+            guard !cleanupScheduled else { return }
+            cleanupScheduled = true
+            maintenance.asyncAfter(deadline: .now() + 1) {
+                cleanupScheduled = false
+                cleanAudio()
+                cleanImages()
+            }
         }
     }
 
