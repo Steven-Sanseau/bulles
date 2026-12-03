@@ -599,7 +599,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !capture.isRecording && !processing { add("Nouvelle spécification vidéo…", #selector(startVideoSpec)) }
         add("Enregistrements…", #selector(showSessions))
         add("Coller le dernier : texte puis images    " + ShortcutAction.paste.shortcut.display, #selector(pasteLast))
-        add("Copier le texte du dernier", #selector(copyLastText))
+        add("Copier le dernier prompt", #selector(copyLastText))
         add("Copier les images du dernier", #selector(copyLastImages))
         if let lastError {
             menu.addItem(.separator())

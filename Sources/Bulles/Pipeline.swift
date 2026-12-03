@@ -73,8 +73,7 @@ enum Pipeline {
     static private(set) var lastClip: Clip?
 
     static func clip(of session: Session, in folder: URL) -> Clip {
-        let movie = folder.appendingPathComponent("ecran.mov")
-        let export = ClipboardExporter.render(session, movie: FileManager.default.fileExists(atPath: movie.path) ? movie : nil)
+        let export = ClipboardExporter.render(session)
         return Clip(text: export.text, html: export.html,
              images: session.annotations.compactMap(\.screenshot).map { folder.appendingPathComponent($0) })
     }

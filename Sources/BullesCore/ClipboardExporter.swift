@@ -1,26 +1,38 @@
 import Foundation
 
-/// The screenshots are pasted as separate attachments. Use their filenames to
-/// associate each spoken remark with its image in both clipboard formats.
 public enum ClipboardExporter {
-    public static func render(_ session: Session, movie: URL?) -> (text: String, html: String) {
-        var lines: [String] = []
-        if let error = session.transcriptionError {
-            lines.append("Transcription indisponible : \(error)")
+    public static func render(_ session: Session) -> (text: String, html: String) {
+        func compact(_ text: String) -> String {
+            text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         }
+
+        var notes: [String] = []
+        var hasImage = false
         for annotation in session.annotations {
-            var reference = MarkdownExporter.clock(annotation.timeMs)
-            if let image = annotation.screenshot { reference += " · " + image }
-            lines.append(annotation.text.isEmpty ? reference : reference + " — " + annotation.text)
+            let speech = compact(annotation.text)
+            let image = annotation.screenshot.map { ($0 as NSString).lastPathComponent } ?? ""
+            guard !speech.isEmpty || !image.isEmpty else { continue }
+            hasImage = hasImage || !image.isEmpty
+            let app = compact(annotation.element?.app ?? "")
+            let target = [image, app].filter { !$0.isEmpty }.joined(separator: " · ")
+            notes.append([target, speech].filter { !$0.isEmpty }.joined(separator: " — "))
         }
-        if !session.rest.isEmpty { lines.append(session.rest) }
-        var html = "<meta charset=\"utf-8\">" + lines.map {
+        let rest = compact(session.rest)
+        var paragraphs: [String] = []
+        if !notes.isEmpty || !rest.isEmpty {
+            var request = "Réponds à mes questions et applique les modifications que je demande."
+            if hasImage { request += " Les noms d’image indiquent la capture associée à chaque remarque." }
+            paragraphs.append(request)
+        }
+        if !notes.isEmpty { paragraphs.append(notes.map { "- " + $0 }.joined(separator: "\n")) }
+        if !rest.isEmpty { paragraphs.append(rest) }
+        if session.transcriptionError != nil { paragraphs.append("Transcription indisponible.") }
+        if paragraphs.isEmpty { paragraphs.append("Aucune remarque enregistrée.") }
+
+        let text = paragraphs.joined(separator: "\n\n")
+        let html = "<meta charset=\"utf-8\">" + paragraphs.map {
             "<p>" + HTMLExporter.escape($0).replacingOccurrences(of: "\n", with: "<br>") + "</p>"
         }.joined()
-        if let movie {
-            lines.append("Vidéo : " + movie.absoluteString)
-            html += "<p><a href=\"" + HTMLExporter.escape(movie.absoluteString) + "\">Vidéo</a></p>"
-        }
-        return (lines.joined(separator: "\n"), html)
+        return (text, html)
     }
 }

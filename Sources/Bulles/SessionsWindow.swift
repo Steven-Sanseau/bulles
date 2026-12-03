@@ -145,7 +145,7 @@ struct SessionDetail: View {
                 } else if let notice = model.notice {
                     Label(notice, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
                 }
-                Button("Copier le texte") { model.copy(entry, .text) }
+                Button("Copier le prompt") { model.copy(entry, .text) }
                     .buttonStyle(.borderedProminent)
                     .help("Le texte mis en forme. Quand tu le colles, les images suivent.")
                 Button("Copier les images") { model.copy(entry, .images) }
