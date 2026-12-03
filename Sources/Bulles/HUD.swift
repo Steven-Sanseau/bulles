@@ -28,6 +28,7 @@ final class HUDModel: ObservableObject {
     @Published var bubbles: [Bubble] = []
     /// Speech not attached to a bubble yet.
     @Published var rest = ""
+    var permission: RecordingPermission?
     @Published var warning: String?
     @Published var notice = ""
     /// One line of advice shown with the notice.
@@ -62,6 +63,7 @@ final class HUDModel: ObservableObject {
         inspecting = false
         bubbles = []
         rest = ""
+        permission = nil
         warning = nil
         notice = ""
         hint = nil
@@ -103,6 +105,8 @@ final class HUDController {
                       case "pen": self.model.onAnnotate()
                       case "expand": self.model.expanded.toggle(); self.updateContent()
                       case "hide": self.hide()
+                      case "permission":
+                          if let permission = self.model.permission { SettingsModel.openPane(permission.rawValue) }
                       case "sessions": self.model.onShowSessions()
                       case let command where command.hasPrefix("height "):
                           if let h = Double(command.dropFirst(7)), h.isFinite, let panel = self.panel {
@@ -198,7 +202,7 @@ final class HUDController {
                 if previews.count == 3 { break }
             }
         }
-        let fields = ["hud", String(describing: model.phase), String(format: "%d:%02d", model.seconds / 60, model.seconds % 60),
+        let fields = ["hud", model.permission != nil && model.phase == .done ? "permission" : String(describing: model.phase), String(format: "%d:%02d", model.seconds / 60, model.seconds % 60),
                       status, model.warning ?? Segmenter.tail(model.liveText, limit: model.expanded ? 220 : 80),
                       model.inspecting ? "on" : "", model.penAvailable ? "on" : "", model.expanded ? "on" : "", levels]
             + [String(previews.count)] + previews.reversed()

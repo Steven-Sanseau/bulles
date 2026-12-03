@@ -98,6 +98,17 @@ extension Shortcut {
 
 // MARK: Model
 
+enum RecordingPermission: String, LocalizedError {
+    case microphone = "Privacy_Microphone"
+    case screen = "Privacy_ScreenCapture"
+
+    var errorDescription: String? {
+        InterfaceLanguage.text(self == .microphone
+            ? "Autorisez le microphone dans Réglages Système."
+            : "Autorisez l’enregistrement de l’écran dans Réglages Système, puis relancez Bulles Studio.")
+    }
+}
+
 final class SettingsModel: ObservableObject {
     @Published var accessibility = false
     @Published var screen = false
@@ -136,11 +147,11 @@ final class SettingsModel: ObservableObject {
 
     func requestAccessibility() {
         let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        if !AXIsProcessTrustedWithOptions(prompt) { openPane("Privacy_Accessibility") }
+        if !AXIsProcessTrustedWithOptions(prompt) { Self.openPane("Privacy_Accessibility") }
     }
 
     func requestScreen() {
-        if !CGRequestScreenCaptureAccess() { openPane("Privacy_ScreenCapture") }
+        if !CGRequestScreenCaptureAccess() { Self.openPane("Privacy_ScreenCapture") }
     }
 
     func requestMicrophone() {
@@ -149,11 +160,11 @@ final class SettingsModel: ObservableObject {
                 DispatchQueue.main.async { self.refresh() }
             }
         } else {
-            openPane("Privacy_Microphone")
+            Self.openPane("Privacy_Microphone")
         }
     }
 
-    private func openPane(_ pane: String) {
+    static func openPane(_ pane: String) {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
             NSWorkspace.shared.open(url)
         }

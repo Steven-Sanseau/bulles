@@ -82,7 +82,7 @@ hud = |m| {
             Component.fixed(108,details),Component.flex(1,pen),
             Component.fixed(82,stop),Component.fixed(74,hide),
         ]) else {
-            actions = if at(m,1) == "done" [details,sessions,hide] else [details,hide]
+            actions = if at(m,1) == "permission" [cap(tr(m,"Réglages…"),Send("permission")),sessions,hide] else if at(m,1) == "done" [details,sessions,hide] else [details,hide]
             Component.row(6,actions.map(|action| Component.flex(1,action)))
         }
         levels = at(m, 8).split_on(",").map(|v| {

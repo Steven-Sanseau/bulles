@@ -187,10 +187,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             do {
                 guard await AVCaptureDevice.requestAccess(for: .audio) else {
-                    throw NSError(domain: "Bulles", code: 1, userInfo: [NSLocalizedDescriptionKey: "Autorisez le microphone dans Réglages Système → Confidentialité et sécurité."])
+                    throw RecordingPermission.microphone
                 }
                 if videoSpec && !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
-                    throw NSError(domain: "Bulles", code: 2, userInfo: [NSLocalizedDescriptionKey: "Autorisez l’enregistrement de l’écran dans Réglages Système → Confidentialité et sécurité, puis relancez Bulles Studio."])
+                    throw RecordingPermission.screen
                 }
                 let formatter = DateFormatter()
                 formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss-SSS"
@@ -236,6 +236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 settings.protectCredentials(false)
                 lastError = error.localizedDescription
                 hud.model.phase = .done
+                hud.model.permission = error as? RecordingPermission
                 hud.model.notice = InterfaceLanguage.text("Enregistrement impossible")
                 hud.model.warning = error.localizedDescription
                 hud.show()
