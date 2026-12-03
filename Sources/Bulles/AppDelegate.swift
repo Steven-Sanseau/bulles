@@ -1,10 +1,12 @@
 @preconcurrency import AppKit
 import AVFoundation
+import RocMetal
 import BullesCore
 import Carbon.HIToolbox
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private var confirmation: NSWindow?
     private var movie: SpecMovie?
     private var starting = false
     private var videoSpec = false
@@ -22,11 +24,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let overlay = OverlayController()
     private let settings = SettingsWindowController()
     private let followUp = PasteFollowUp()
-    private lazy var sessions: SessionsWindowController = {
-        let controller = SessionsWindowController(root: sessionsRoot)
-        controller.model.onTextCopied = { [weak self] clip in self?.followUp.arm(clip) }
-        return controller
-    }()
     private let axQueue = DispatchQueue(label: "app.bulles.ax")
     private let sessionsRoot = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Bulles")
 
@@ -61,7 +58,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
         refreshStatus()
-        DispatchQueue.global(qos: .utility).async { SessionStore.cleanAudio() }
+        SessionStore.scheduleCleanup()
+        Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in SessionStore.scheduleCleanup() }
 
         settings.model.applyShortcuts = { [weak self] in self?.registerHotKeys() ?? [:] }
         let accepted = registerHotKeys()
@@ -88,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hud.model.onShowSessions = { [weak self] in
             guard let self else { return }
             self.hud.hide()
-            self.sessions.show(selecting: self.lastDir)
+            StudioWindow.show()
         }
 
 
@@ -105,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 case .annotate: self?.toggleInspect()
                 case .panel: self?.togglePanel()
                 case .paste: self?.pasteLast()
+                case .purgeMedia: self?.purgeMedia()
                 }
             }
         }
@@ -116,13 +115,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         if urls.contains(where: { $0.absoluteString == "bulles://settings" }) { settings.show(); return }
         guard urls.contains(where: { $0.absoluteString == "bulles://video-spec" }), !capture.isRecording, !processing, !starting else { return }
-        let alert = NSAlert()
-        alert.messageText = "Enregistrer une spécification vidéo ?"
-        alert.informativeText = "Bulles enregistre l’écran sous le pointeur et le micro. Pendant la capture, cliquez sur Stylo pour dessiner. Double-cliquez et maintenez le second clic pour sélectionner un composant. Relâchez pour capturer."
-        alert.addButton(withTitle: "Enregistrer")
-        alert.addButton(withTitle: "Annuler")
+        if let confirmation, confirmation.isVisible { confirmation.makeKeyAndOrderFront(nil); return }
+        guard let resources = Bundle.main.resourceURL,
+              let view = try? RocSurface(resources: resources, engineName: "panel", onAction: { [weak self] action in
+                  guard let self, self.confirmation?.isVisible == true else { return }
+                  self.confirmation?.close()
+                  self.confirmation = nil
+                  if action == "start" { self.startVideoSpec() }
+              }) else { return }
+        let window = NSWindow(contentRect: CGRect(x: 0,y: 0,width: 620,height: 234), styleMask: [.titled,.closable], backing: .buffered, defer: false)
+        window.title = "Bulles"
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        window.center()
+        confirmation = window
         application.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn { startVideoSpec() }
+        window.makeKeyAndOrderFront(nil)
+        view.update(["confirm"])
+
     }
 
     @objc private func startVideoSpec() {
@@ -188,7 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 movie = nil
                 lastError = error.localizedDescription
                 hud.model.phase = .done
-                hud.model.notice = "Enregistrement impossible"
+                hud.model.notice = InterfaceLanguage.text("Enregistrement impossible")
                 hud.model.warning = error.localizedDescription
                 hud.show()
                 completion(false)
@@ -288,7 +298,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if UserDefaults.standard.bool(forKey: "jevEnabled"), session.annotations.contains(where: { !$0.text.isEmpty }) {
                 do {
                     guard let key = KeyStore.jevKey else { throw Jev.Unavailable(detail: "ajoute la clé TypeSafe dans les réglages.") }
-                    self.hud.model.notice = "Vérification des captures…"
+                    self.hud.model.notice = InterfaceLanguage.text("Vérification des captures…")
                     session.annotations = try await Jev.review(session.annotations, in: dir, key: key)
                 } catch {
                     self.hud.model.warning = "Vérification indisponible. " + error.localizedDescription
@@ -307,14 +317,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.lastDir = dir
                 Pipeline.copy(clip, .text)
                 self.followUp.arm(clip)
-                self.hud.model.notice = "Texte copié"
+                self.hud.model.notice = clip.text.isEmpty ? (clip.images.isEmpty ? InterfaceLanguage.text("Aucune remarque enregistrée.") : InterfaceLanguage.text("Captures copiées")) : InterfaceLanguage.text("Texte copié")
                 let images = clip.images.count
                 let key = PasteFollowUp.isEnabled ? "⌘V" : ShortcutAction.paste.shortcut.display
-                self.hud.model.hint = images == 0 ? nil : "\(key) colle le texte, puis \(images > 1 ? "les \(images) images" : "l'image")"
+                self.hud.model.hint = images == 0 || clip.text.isEmpty ? nil : "\(key) colle le texte, puis \(images > 1 ? "les \(images) images" : "l'image")"
                 NSSound(named: "Glass")?.play()
             } catch {
                 self.lastError = error.localizedDescription
-                self.hud.model.notice = "Session non enregistrée"
+                self.hud.model.notice = InterfaceLanguage.text("Session non enregistrée")
                 self.hud.model.warning = error.localizedDescription
             }
             self.hud.model.phase = .done
@@ -322,8 +332,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.sessionDir = nil
             self.processing = false
             self.refreshStatus()
-            SessionStore.cleanAudio()
-            if self.sessions.isVisible { self.sessions.model.reload() }
+            SessionStore.scheduleCleanup()
+
             // A problem must be seen, even when the panel was hidden. Otherwise confirm the copy
             // for a moment, then leave the screen.
             if self.hud.model.warning != nil {
@@ -361,7 +371,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         overlay.show(onStroke: { [weak self] points in
             guard let self, let first = points.first else { return }
             self.annotate(at: first, time: self.capture.timeMs, element: nil, frame: nil,
-                          label: "Tracé", stroke: points)
+                          label: InterfaceLanguage.text("Tracé"), stroke: points)
         }, onSelection: { [weak self] phase, point in self?.select(phase, at: point) },
            onEscape: { [weak self] in self?.exitInspect() })
         if videoSpec { hud.show() }
@@ -398,7 +408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let a = gesture.origin, b = gesture.point
         guard !levels.isEmpty else {
             if gesture.releasedAt != nil { drag = nil }
-            hud.model.hint = "Aucun composant accessible à cet endroit."
+            hud.model.hint = InterfaceLanguage.text("Aucun composant accessible à cet endroit.")
             return
         }
         let depth = AX.selectionDepth(from: a, to: b, count: levels.count)
@@ -506,41 +516,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.autoenablesItems = false
 
         if processing {
-            add("Transcription en cours…", nil)
+            add(InterfaceLanguage.text("Transcription en cours…"), nil)
         } else if capture.isRecording {
-            add("Arrêter et transcrire    " + ShortcutAction.record.shortcut.display, #selector(toggleRecording))
+            add(InterfaceLanguage.text("Arrêter et transcrire    ") + ShortcutAction.record.shortcut.display, #selector(toggleRecording))
         } else {
-            add("Démarrer l'enregistrement    " + ShortcutAction.record.shortcut.display, #selector(toggleRecording))
+            add(InterfaceLanguage.text("Démarrer l'enregistrement    ") + ShortcutAction.record.shortcut.display, #selector(toggleRecording))
         }
-        add("Annoter un élément    " + ShortcutAction.annotate.shortcut.display, #selector(toggleInspect), enabled: !processing)
+        add(InterfaceLanguage.text("Annoter un élément    ") + ShortcutAction.annotate.shortcut.display, #selector(toggleInspect), enabled: !processing)
         menu.addItem(.separator())
         if capture.isRecording || processing {
-            add((hud.isVisible ? "Masquer le panneau    " : "Afficher le panneau    ") + ShortcutAction.panel.shortcut.display,
+            add((hud.isVisible ? InterfaceLanguage.text("Masquer le panneau    ") : InterfaceLanguage.text("Afficher le panneau    ")) + ShortcutAction.panel.shortcut.display,
                 #selector(togglePanel))
             menu.addItem(.separator())
         }
-        if !capture.isRecording && !processing { add("Nouvelle spécification vidéo…", #selector(startVideoSpec)) }
-        add("Enregistrements…", #selector(showSessions))
-        add("Coller le dernier : texte puis images    " + ShortcutAction.paste.shortcut.display, #selector(pasteLast))
-        add("Copier le dernier prompt", #selector(copyLastText))
-        add("Copier les images du dernier", #selector(copyLastImages))
+        if !capture.isRecording && !processing { add(InterfaceLanguage.text("Nouvelle spécification vidéo…"), #selector(startVideoSpec)) }
+        add(InterfaceLanguage.text("Enregistrements…"), #selector(showSessions))
+        add(InterfaceLanguage.text("Coller le dernier : texte puis images    ") + ShortcutAction.paste.shortcut.display, #selector(pasteLast))
+        add(InterfaceLanguage.text("Copier le dernier prompt"), #selector(copyLastText))
+        add(InterfaceLanguage.text("Copier les images du dernier"), #selector(copyLastImages))
         if let lastError {
             menu.addItem(.separator())
             add("⚠︎ " + String(lastError.prefix(110)), nil)
         }
         menu.addItem(.separator())
         settings.model.refresh()
-        add((settings.model.allGranted ? "" : "⚠︎ Autorisations manquantes — ") + "Réglages…", #selector(openSettingsWindow))
-        add(mark(KeyStore.key(for: SpeechSelection.provider) != nil) + " Clé " + SpeechSelection.provider.name + "…", #selector(askForKey))
+        add((settings.model.allGranted ? "" : "⚠︎ Autorisations manquantes — ") + InterfaceLanguage.text("Réglages…"), #selector(openSettingsWindow))
+        add(mark(KeyStore.key(for: SpeechSelection.provider) != nil) + InterfaceLanguage.text(" Clé ") + SpeechSelection.provider.name + "…", #selector(askForKey))
         menu.addItem(.separator())
-        add("Quitter Bulles", #selector(quit))
+        add(ShortcutAction.purgeMedia.title + "    " + ShortcutAction.purgeMedia.shortcut.display, #selector(purgeMedia))
+        add(InterfaceLanguage.text("Quitter Bulles"), #selector(quit))
+    }
+
+    @objc private func purgeMedia() {
+        SessionStore.maintenance.async {
+            SessionStore.purgeMedia()
+            DispatchQueue.main.async { [weak self] in
+                self?.followUp.disarm()
+                DistributedNotificationCenter.default().postNotificationName(Notification.Name("app.bulles.Studio.refresh"), object: nil, userInfo: nil, deliverImmediately: true)
+            }
+        }
     }
 
     private func mark(_ ok: Bool) -> String { ok ? "✓" : "✗" }
 
     /// The session copied last, or after a restart the most recent one on disk.
     private func latestClip() -> Pipeline.Clip? {
-        Pipeline.lastClip ?? SessionStore.recent(in: sessionsRoot, limit: 1).first.map { Pipeline.clip(of: $0.session, in: $0.folder) }
+        if let previous = Pipeline.lastClip, let folder = previous.folder, let session = SessionStore.load(folder) {
+            return Pipeline.clip(of: session, in: folder)
+        }
+        return SessionStore.recent(in: sessionsRoot, limit: 1).first.map { Pipeline.clip(of: $0.session, in: $0.folder) }
     }
 
     /// Pastes the text then the images into the app in front.
@@ -571,26 +595,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func showSessions() {
-        sessions.show()
+        StudioWindow.show()
     }
 
     @objc private func openSettingsWindow() { settings.show() }
 
-    @objc private func askForKey() {
-        let alert = NSAlert()
-        let provider = SpeechSelection.provider
-        alert.messageText = "Clé API " + provider.name
-        alert.informativeText = "Elle est conservée dans le trousseau de macOS."
-        let field = NSSecureTextField(frame: CGRect(x: 0, y: 0, width: 320, height: 24))
-        alert.accessoryView = field
-        alert.addButton(withTitle: "Enregistrer")
-        alert.addButton(withTitle: "Annuler")
-        alert.window.initialFirstResponder = field
-        NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn, !field.stringValue.isEmpty {
-            if !KeyStore.save(field.stringValue, for: provider) { lastError = "La clé n'a pas pu être enregistrée dans le trousseau." }
-        }
-    }
+    @objc private func askForKey() { settings.show() }
 
     @objc private func quit() {
         if capture.isRecording { _ = capture.stop() }

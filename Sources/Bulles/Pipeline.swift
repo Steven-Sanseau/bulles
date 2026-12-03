@@ -44,7 +44,7 @@ enum Pipeline {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
-        try encoder.encode(session).write(to: folder.appendingPathComponent("session.json"))
+        try encoder.encode(session).write(to: folder.appendingPathComponent("session.json"), options: .atomic)
         try markdown(session, in: folder)
             .write(to: folder.appendingPathComponent("session.md"), atomically: true, encoding: .utf8)
         return clip(of: session, in: folder).text
@@ -64,7 +64,15 @@ enum Pipeline {
         let text: String
         /// The same text formatted, for apps with rich text.
         let html: String?
-        let images: [URL]
+        private let urls: [URL]
+        var images: [URL] { urls.filter { FileManager.default.fileExists(atPath: $0.path) } }
+        let folder: URL?
+        init(text: String, html: String?, images: [URL], folder: URL? = nil) {
+            self.text = text
+            self.html = html
+            self.urls = images
+            self.folder = folder
+        }
     }
 
     enum Part { case text, images }
@@ -73,14 +81,23 @@ enum Pipeline {
     static private(set) var lastClip: Clip?
 
     static func clip(of session: Session, in folder: URL) -> Clip {
+        var session = session
+        for i in session.annotations.indices {
+            if let name = session.annotations[i].screenshot,
+               !FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path) {
+                session.annotations[i].screenshot = nil
+            }
+        }
         let export = ClipboardExporter.render(session)
         return Clip(text: export.text, html: export.html,
-             images: session.annotations.compactMap(\.screenshot).map { folder.appendingPathComponent($0) })
+             images: session.annotations.compactMap(\.screenshot).map { folder.appendingPathComponent($0) }, folder: folder)
     }
 
     /// Puts the text or the images of a session on the clipboard, never both: chat apps that find
     /// files there paste only the files and drop the text.
     static func copy(_ clip: Clip, _ part: Part, to pasteboard: NSPasteboard = .general) {
+        let part: Part = part == .text && clip.text.isEmpty ? .images : part
+        if part == .images && clip.images.isEmpty { return }
         lastClip = clip
         pasteboard.clearContents()
         switch part {

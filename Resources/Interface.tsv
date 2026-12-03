@@ -1,0 +1,151 @@
+fr	en	es	de	pt	zh-Hans	hi	ar
+Nouvelle capture	New capture	Nueva captura	Neue Aufnahme	Nova captura	新建录制	नई रिकॉर्डिंग	تسجيل جديد
+Réglages de transcription	Transcription settings	Ajustes de transcripción	Transkription einrichten	Ajustes de transcrição	转写设置	ट्रांसक्रिप्शन सेटिंग्स	إعدادات النسخ
+Sessions	Sessions	Sesiones	Sitzungen	Sessões	会话	सत्र	الجلسات
+Actualiser	Refresh	Actualizar	Aktualisieren	Atualizar	刷新	रीफ़्रेश करें	تحديث
+Spécification	Specification	Especificación	Spezifikation	Especificação	规格说明	विनिर्देश	المواصفات
+Spécifications	Specifications	Especificaciones	Spezifikationen	Especificações	规格说明	विनिर्देश	المواصفات
+Voir les captures	View screenshots	Ver capturas	Bilder anzeigen	Ver capturas	查看截图	स्क्रीनशॉट देखें	عرض اللقطات
+Lire la vidéo	Play video	Ver vídeo	Video abspielen	Reproduzir vídeo	播放视频	वीडियो चलाएँ	تشغيل الفيديو
+Session sans vidéo	No video	Sin vídeo	Kein Video	Sem vídeo	无视频	वीडियो नहीं है	لا يوجد فيديو
+Enregistrer	Save	Guardar	Speichern	Salvar	保存	सहेजें	حفظ
+Votre première spécification	Your first specification	Tu primera especificación	Deine erste Spezifikation	Sua primeira especificação	你的第一份规格说明	आपका पहला विनिर्देश	مواصفاتك الأولى
+Enregistrez l’écran, expliquez la modification et entourez la zone concernée.	Record your screen, describe the change and mark the area.	Graba la pantalla, describe el cambio y marca la zona.	Nimm den Bildschirm auf, beschreibe die Änderung und markiere die Stelle.	Grave a tela, descreva a mudança e marque a área.	录制屏幕，说明改动，并圈出相关区域。	स्क्रीन रिकॉर्ड करें, बदलाव बताएँ और जगह चिह्नित करें।	سجّل الشاشة واشرح التغيير وحدّد المنطقة المعنية.
+Enregistrer une spécification	Record a specification	Grabar una especificación	Spezifikation aufnehmen	Gravar especificação	录制规格说明	विनिर्देश रिकॉर्ड करें	تسجيل المواصفات
+Enregistrez les modifications avant d’actualiser.	Save your changes before refreshing.	Guarda los cambios antes de actualizar.	Änderungen vor dem Aktualisieren speichern.	Salve as alterações antes de atualizar.	请先保存更改再刷新。	रीफ़्रेश करने से पहले बदलाव सहेजें।	احفظ التغييرات قبل التحديث.
+Enregistrez les modifications avant de changer de session.	Save before switching sessions.	Guarda antes de cambiar de sesión.	Vor dem Sitzungswechsel speichern.	Salve antes de trocar de sessão.	切换会话前请保存。	सत्र बदलने से पहले सहेजें।	احفظ قبل تبديل الجلسة.
+Nouvelle session disponible. Enregistrez vos modifications, puis actualisez.	New session available. Save your changes and refresh.	Hay una sesión nueva. Guarda y actualiza.	Neue Sitzung verfügbar. Speichern und aktualisieren.	Nova sessão disponível. Salve e atualize.	有新会话。请保存后刷新。	नया सत्र उपलब्ध है। सहेजें और रीफ़्रेश करें।	تتوفر جلسة جديدة. احفظ التغييرات ثم حدّث.
+Spécification enregistrée.	Specification saved.	Especificación guardada.	Spezifikation gespeichert.	Especificação salva.	已保存规格说明。	विनिर्देश सहेजा गया।	تم حفظ المواصفات.
+Écriture impossible.	Couldn’t save.	No se pudo guardar.	Speichern fehlgeschlagen.	Não foi possível salvar.	无法保存。	सहेजा नहीं जा सका।	تعذّر الحفظ.
+Confirmez la capture dans Bulles, puis cliquez sur Stylo dans le panneau flottant.	Confirm the recording, then choose Pen in the floating panel.	Confirma la grabación y elige Lápiz en el panel flotante.	Aufnahme bestätigen, dann Stift im schwebenden Fenster wählen.	Confirme a gravação e escolha Caneta no painel flutuante.	确认录制，然后在浮动面板中选择画笔。	रिकॉर्डिंग की पुष्टि करें, फिर फ़्लोटिंग पैनल में पेन चुनें।	أكّد التسجيل ثم اختر القلم من اللوحة العائمة.
+Impossible d’ouvrir l’enregistreur.	Couldn’t open the recorder.	No se pudo abrir la grabadora.	Rekorder konnte nicht geöffnet werden.	Não foi possível abrir o gravador.	无法打开录制工具。	रिकॉर्डर नहीं खुल सका।	تعذّر فتح المسجّل.
+Fichier indisponible pour cette session.	File unavailable for this session.	Archivo no disponible en esta sesión.	Datei für diese Sitzung nicht verfügbar.	Arquivo indisponível nesta sessão.	该会话的文件不可用。	इस सत्र की फ़ाइल उपलब्ध नहीं है।	الملف غير متاح لهذه الجلسة.
+Enregistrements	Recordings	Grabaciones	Aufnahmen	Gravações	录制记录	रिकॉर्डिंग	التسجيلات
+Enregistrement	Recording	Grabación	Aufnahme	Gravação	正在录制	रिकॉर्डिंग	تسجيل
+Enregistrements…	Recordings…	Grabaciones…	Aufnahmen…	Gravações…	录制记录…	रिकॉर्डिंग…	التسجيلات…
+Réglages…	Settings…	Ajustes…	Einstellungen…	Ajustes…	设置…	सेटिंग्स…	الإعدادات…
+Réglages de Bulles	Bulles Settings	Ajustes de Bulles	Bulles-Einstellungen	Ajustes do Bulles	Bulles 设置	Bulles सेटिंग्स	إعدادات Bulles
+Autorisations macOS	macOS permissions	Permisos de macOS	macOS-Berechtigungen	Permissões do macOS	macOS 权限	macOS अनुमतियाँ	أذونات macOS
+Accessibilité	Accessibility	Accesibilidad	Bedienungshilfen	Acessibilidade	辅助功能	सुलभता	تسهيلات الاستخدام
+Enregistrement de l'écran	Screen recording	Grabación de pantalla	Bildschirmaufnahme	Gravação de tela	屏幕录制	स्क्रीन रिकॉर्डिंग	تسجيل الشاشة
+Micro	Microphone	Micrófono	Mikrofon	Microfone	麦克风	माइक्रोफ़ोन	الميكروفون
+Autoriser…	Allow…	Permitir…	Erlauben…	Permitir…	允许…	अनुमति दें…	السماح…
+Autorisé	Allowed	Permitido	Erlaubt	Permitido	已允许	अनुमति मिली	مسموح
+Relancer Bulles	Restart Bulles	Reiniciar Bulles	Bulles neu starten	Reiniciar Bulles	重新启动 Bulles	Bulles फिर शुरू करें	إعادة تشغيل Bulles
+Raccourcis	Shortcuts	Atajos	Kurzbefehle	Atalhos	快捷键	शॉर्टकट	الاختصارات
+Par défaut	Default	Predeterminado	Standard	Padrão	默认	डिफ़ॉल्ट	افتراضي
+Tape le raccourci…	Press shortcut…	Pulsa el atajo…	Kurzbefehl drücken…	Pressione o atalho…	按下快捷键…	शॉर्टकट दबाएँ…	اضغط الاختصار…
+Capture et transcription	Capture and transcription	Captura y transcripción	Aufnahme und Transkription	Captura e transcrição	录制与转写	रिकॉर्डिंग और ट्रांसक्रिप्शन	التسجيل والنسخ
+Zoom de la capture	Screenshot zoom	Zoom de captura	Bildvergrößerung	Zoom da captura	截图缩放	स्क्रीनशॉट ज़ूम	تكبير اللقطة
+Transcription	Transcription	Transcripción	Transkription	Transcrição	转写	ट्रांसक्रिप्शन	النسخ
+Modèle	Model	Modelo	Modell	Modelo	模型	मॉडल	النموذج
+Clé TypeSafe	TypeSafe key	Clave de TypeSafe	TypeSafe-Schlüssel	Chave TypeSafe	TypeSafe 密钥	TypeSafe कुंजी	مفتاح TypeSafe
+Console TypeSafe	TypeSafe console	Consola TypeSafe	TypeSafe-Konsole	Console TypeSafe	TypeSafe 控制台	TypeSafe कंसोल	وحدة تحكم TypeSafe
+Enregistrer la clé	Save key	Guardar clave	Schlüssel speichern	Salvar chave	保存密钥	कुंजी सहेजें	حفظ المفتاح
+Vérifier les captures avec Jev	Verify screenshots with Jev	Verificar capturas con Jev	Bilder mit Jev prüfen	Verificar capturas com Jev	用 Jev 核对截图	Jev से स्क्रीनशॉट जाँचें	التحقق من اللقطات عبر Jev
+Langue parlée	Spoken language	Idioma hablado	Gesprochene Sprache	Idioma falado	口语语言	बोलने की भाषा	اللغة المنطوقة
+Détection automatique	Auto-detect	Detección automática	Automatisch erkennen	Detectar automaticamente	自动检测	अपने आप पहचानें	اكتشاف تلقائي
+Français	French	Francés	Französisch	Francês	法语	फ़्रेंच	الفرنسية
+Anglais	English	Inglés	Englisch	Inglês	英语	अंग्रेज़ी	الإنجليزية
+Audio des enregistrements	Keep audio	Conservar audio	Audio aufbewahren	Manter áudio	音频保留期限	ऑडियो रखने की अवधि	الاحتفاظ بالصوت
+Captures d’écran	Screenshots	Capturas de pantalla	Bildschirmfotos	Capturas de tela	截图	स्क्रीनशॉट	لقطات الشاشة
+Garder 24 heures	Keep for 24 hours	Conservar 24 horas	24 Stunden behalten	Manter por 24 horas	保留24小时	24 घंटे रखें	الاحتفاظ لمدة ٢٤ ساعة
+Garder 3 jours	Keep for 3 days	Conservar 3 días	3 Tage behalten	Manter por 3 dias	保留3天	3 दिन रखें	الاحتفاظ لمدة ٣ أيام
+Garder 7 jours	Keep for 7 days	Conservar 7 días	7 Tage behalten	Manter por 7 dias	保留7天	7 दिन रखें	الاحتفاظ لمدة ٧ أيام
+Garder 30 jours	Keep for 30 days	Conservar 30 días	30 Tage behalten	Manter por 30 dias	保留30天	30 दिन रखें	الاحتفاظ لمدة ٣٠ يومًا
+Toujours garder	Keep indefinitely	Conservar siempre	Unbegrenzt behalten	Manter sempre	永久保留	हमेशा रखें	الاحتفاظ دائمًا
+Supprimer après la transcription	Delete after transcription	Eliminar tras transcribir	Nach Transkription löschen	Excluir após transcrever	转写后删除	ट्रांसक्रिप्शन के बाद हटाएँ	الحذف بعد النسخ
+Les captures expirées vont à la corbeille. Les textes et les vidéos restent dans la session.	Expired screenshots go to the Trash. Text and video stay in the session.	Las capturas caducadas van a la papelera. El texto y el vídeo permanecen en la sesión.	Abgelaufene Bilder landen im Papierkorb. Text und Video bleiben in der Sitzung.	As capturas expiradas vão para o Lixo. O texto e o vídeo ficam na sessão.	到期截图移到废纸篓。文字和视频保留在会话中。	पुराने स्क्रीनशॉट ट्रैश में जाते हैं। सत्र में टेक्स्ट और वीडियो बने रहते हैं।	تُنقل اللقطات المنتهية إلى سلة المهملات. يبقى النص والفيديو في الجلسة.
+Mettre tous les audios et captures à la corbeille	Trash all audio and screenshots	Mover todos los audios y capturas a la papelera	Alle Audios und Bilder in den Papierkorb	Mover todos os áudios e capturas para o Lixo	将全部音频和截图移到废纸篓	सभी ऑडियो और स्क्रीनशॉट ट्रैश में भेजें	نقل كل الصوتيات واللقطات إلى سلة المهملات
+Démarrer / arrêter l'enregistrement	Start / stop recording	Iniciar / detener grabación	Aufnahme starten / stoppen	Iniciar / parar gravação	开始／停止录制	रिकॉर्डिंग शुरू / बंद करें	بدء / إيقاف التسجيل
+Annoter un élément	Annotate an element	Anotar un elemento	Element markieren	Anotar um elemento	标注元素	तत्व चिह्नित करें	إضافة تعليق على عنصر
+Masquer / afficher le panneau	Hide / show panel	Ocultar / mostrar panel	Fenster aus-/einblenden	Ocultar / mostrar painel	隐藏／显示面板	पैनल छिपाएँ / दिखाएँ	إخفاء / إظهار اللوحة
+Coller le dernier : texte puis images	Paste latest text and images	Pegar último texto e imágenes	Letzten Text und Bilder einfügen	Colar último texto e imagens	粘贴最近的文字和截图	पिछला टेक्स्ट और चित्र चिपकाएँ	لصق أحدث نص وصور
+Stylo	Pen	Lápiz	Stift	Caneta	画笔	पेन	القلم
+Fin	Done	Listo	Fertig	Concluir	完成	हो गया	تم
+Arrêter	Stop	Detener	Stoppen	Parar	停止	रोकें	إيقاف
+Fermer	Close	Cerrar	Schließen	Fechar	关闭	बंद करें	إغلاق
+Annuler	Cancel	Cancelar	Abbrechen	Cancelar	取消	रद्द करें	إلغاء
+Quitter le stylo	Exit pen	Salir del lápiz	Stift beenden	Sair da caneta	退出画笔	पेन बंद करें	إنهاء الرسم
+Annoter	Annotate	Anotar	Markieren	Anotar	标注	टिप्पणी करें	تعليق
+Direct	Live	En directo	Live	Ao vivo	实时	लाइव	مباشر
+Hors direct	Offline	Sin conexión	Offline	Offline	离线	ऑफ़लाइन	غير متصل
+Connexion…	Connecting…	Conectando…	Verbinden…	Conectando…	正在连接…	कनेक्ट हो रहा है…	جارٍ الاتصال…
+Préparation de la capture…	Preparing capture…	Preparando captura…	Aufnahme vorbereiten…	Preparando captura…	正在准备录制…	रिकॉर्डिंग तैयार हो रही है…	جارٍ تحضير التسجيل…
+Capture en cours…	Recording…	Grabando…	Aufnahme läuft…	Gravando…	正在录制…	रिकॉर्डिंग जारी…	جارٍ التسجيل…
+Finalisation…	Finishing…	Finalizando…	Abschließen…	Finalizando…	正在完成…	पूरा हो रहा है…	جارٍ الإنهاء…
+EN COURS	LIVE	EN CURSO	LIVE	EM ANDAMENTO	进行中	जारी है	جارٍ
+SANS ÉLÉMENT	UNASSIGNED	SIN ELEMENTO	OHNE ELEMENT	SEM ELEMENTO	未关联	असंबद्ध	بلا عنصر
+Glisse pour dessiner · Double-clic maintenu pour sélectionner	Drag to draw · Double-click and hold to select	Arrastra para dibujar · Doble clic mantenido para seleccionar	Ziehen zum Zeichnen · Doppelklick halten zum Auswählen	Arraste para desenhar · Clique duas vezes e segure para selecionar	拖动绘制 · 双击并按住以选择	खींचकर बनाएँ · चुनने के लिए डबल-क्लिक करके दबाए रखें	اسحب للرسم · انقر مرتين مع الاستمرار للتحديد
+Parle, le texte s'affiche ici en direct.	Speak to see the live transcript.	Habla para ver la transcripción en directo.	Sprich für die Live-Transkription.	Fale para ver a transcrição ao vivo.	说话时这里会实时显示文字。	बोलें, लाइव टेक्स्ट यहाँ दिखेगा।	تحدّث ليظهر النص هنا مباشرة.
+Texte copié	Text copied	Texto copiado	Text kopiert	Texto copiado	已复制文本	टेक्स्ट कॉपी हुआ	تم نسخ النص
+Captures copiées	Screenshots copied	Capturas copiadas	Bilder kopiert	Capturas copiadas	已复制截图	स्क्रीनशॉट कॉपी हुए	تم نسخ اللقطات
+Aucune remarque enregistrée.	No speech recorded.	No se grabó voz.	Keine Sprache aufgenommen.	Nenhuma fala gravada.	未录到语音。	कोई आवाज़ रिकॉर्ड नहीं हुई।	لم يُسجّل كلام.
+Copier le prompt	Copy transcript	Copiar transcripción	Transkript kopieren	Copiar transcrição	复制转写	ट्रांसक्रिप्ट कॉपी करें	نسخ النص
+Copier les images	Copy images	Copiar imágenes	Bilder kopieren	Copiar imagens	复制图片	चित्र कॉपी करें	نسخ الصور
+Copier le dernier prompt	Copy latest transcript	Copiar última transcripción	Letztes Transkript kopieren	Copiar última transcrição	复制最近的转写	पिछला ट्रांसक्रिप्ट कॉपी करें	نسخ أحدث نص
+Copier les images du dernier	Copy latest images	Copiar últimas imágenes	Letzte Bilder kopieren	Copiar últimas imagens	复制最近的图片	पिछले चित्र कॉपी करें	نسخ أحدث الصور
+Quitter Bulles	Quit Bulles	Salir de Bulles	Bulles beenden	Sair do Bulles	退出 Bulles	Bulles से बाहर निकलें	إنهاء Bulles
+Nouvelle spécification vidéo…	New video specification…	Nueva especificación de vídeo…	Neue Videospezifikation…	Nova especificação em vídeo…	新建视频规格说明…	नया वीडियो विनिर्देश…	مواصفات فيديو جديدة…
+Enregistrer une spécification vidéo ?	Record a video specification?	¿Grabar una especificación de vídeo?	Videospezifikation aufnehmen?	Gravar uma especificação em vídeo?	录制视频规格说明？	वीडियो विनिर्देश रिकॉर्ड करें?	هل تريد تسجيل مواصفات فيديو؟
+Aucun enregistrement pour l'instant.	No recordings yet.	Todavía no hay grabaciones.	Noch keine Aufnahmen.	Ainda não há gravações.	暂无录制。	अभी कोई रिकॉर्डिंग नहीं।	لا توجد تسجيلات بعد.
+Supprimer cet enregistrement ?	Delete this recording?	¿Eliminar esta grabación?	Diese Aufnahme löschen?	Excluir esta gravação?	删除此录制？	यह रिकॉर्डिंग हटाएँ?	هل تريد حذف هذا التسجيل؟
+Mettre à la corbeille	Move to Trash	Mover a la papelera	In den Papierkorb	Mover para o Lixo	移到废纸篓	ट्रैश में भेजें	نقل إلى سلة المهملات
+Langue de l’interface	Interface language	Idioma de la interfaz	Oberflächensprache	Idioma da interface	界面语言	इंटरफ़ेस की भाषा	لغة الواجهة
+Langue du système	System language	Idioma del sistema	Systemsprache	Idioma do sistema	系统语言	सिस्टम की भाषा	لغة النظام
+Relance Bulles Studio pour appliquer la langue.	Restart Bulles Studio to apply the language.	Reinicia Bulles Studio para aplicar el idioma.	Bulles Studio neu starten, um die Sprache anzuwenden.	Reinicie o Bulles Studio para aplicar o idioma.	重启 Bulles Studio 以应用语言。	भाषा लागू करने के लिए Bulles Studio फिर शुरू करें।	أعد تشغيل Bulles Studio لتطبيق اللغة.
+À l’arrêt, Bulles envoie à TypeSafe chaque remarque annotée et jusqu’à deux captures proches.	After recording, Bulles sends each annotated remark and up to two nearby screenshots to TypeSafe.	Al terminar, Bulles envía cada nota y hasta dos capturas cercanas a TypeSafe.	Nach der Aufnahme sendet Bulles jede Anmerkung mit bis zu zwei zeitnahen Bildern an TypeSafe.	Ao terminar, Bulles envia cada anotação e até duas capturas próximas à TypeSafe.	录制结束后，Bulles 会将每条标注及最多两张相关截图发送给 TypeSafe。	रिकॉर्डिंग के बाद Bulles हर टिप्पणी और दो तक नज़दीकी स्क्रीनशॉट TypeSafe को भेजता है।	عند انتهاء التسجيل، يرسل Bulles كل ملاحظة ولقطتين قريبتين كحد أقصى إلى TypeSafe.
+Bulle	Bubble	Burbuja	Blase	Bolha	气泡	बबल	فقاعة
+Tracé	Drawing	Trazo	Zeichnung	Traço	绘图	रेखाचित्र	رسم
+Voir l'élément sous la souris et prendre le clic d'annotation.	Identify the element under the pointer when annotating.	Identificar el elemento bajo el puntero al anotar.	Beim Markieren das Element unter dem Zeiger erkennen.	Identificar o elemento sob o cursor ao anotar.	标注时识别指针下方的元素。	टिप्पणी करते समय पॉइंटर के नीचे का तत्व पहचानें।	تحديد العنصر أسفل المؤشر عند التعليق.
+Prendre la capture zoomée autour de la souris.	Capture the area around the pointer.	Capturar la zona alrededor del puntero.	Den Bereich um den Zeiger aufnehmen.	Capturar a área ao redor do cursor.	截取指针周围的区域。	पॉइंटर के आसपास की जगह कैप्चर करें।	التقاط المنطقة المحيطة بالمؤشر.
+Enregistrer ta voix.	Record your voice.	Grabar tu voz.	Deine Stimme aufnehmen.	Gravar sua voz.	录制你的声音。	अपनी आवाज़ रिकॉर्ड करें।	تسجيل صوتك.
+Une autorisation activée mais encore rouge ici ? Relance Bulles.	Permission enabled but still red? Restart Bulles.	¿Permiso activado pero aún en rojo? Reinicia Bulles.	Berechtigung aktiviert, aber noch rot? Starte Bulles neu.	Permissão ativada mas ainda em vermelho? Reinicie o Bulles.	授权后仍为红色？请重启 Bulles。	अनुमति मिलने पर भी लाल है? Bulles फिर शुरू करें।	الإذن مفعّل لكنه لا يزال بالأحمر؟ أعد تشغيل Bulles.
+Clique sur un raccourci puis tape la nouvelle combinaison. Esc annule.	Click a shortcut and press the new keys. Esc cancels.	Haz clic en un atajo y pulsa la nueva combinación. Esc cancela.	Kurzbefehl anklicken und neue Tasten drücken. Esc bricht ab.	Clique no atalho e pressione a nova combinação. Esc cancela.	点击快捷键，然后按新组合。按 Esc 取消。	शॉर्टकट चुनें और नई कुंजियाँ दबाएँ। Esc से रद्द करें।	اختر اختصارًا واضغط المفاتيح الجديدة. للإلغاء اضغط Esc.
+Avec ⌘V, coller les images juste après le texte	Paste images after text with ⌘V	Pegar imágenes tras el texto con ⌘V	Mit ⌘V Bilder nach dem Text einfügen	Colar imagens após o texto com ⌘V	用 ⌘V 在文本后粘贴图片	⌘V से टेक्स्ट के बाद चित्र चिपकाएँ	لصق الصور بعد النص باستخدام ⌘V
+Les apps de discussion ne prennent pas texte et images d'un seul collage : Bulles enchaîne les deux. Sans effet dans un terminal.	Bulles pastes text and images in sequence in chat apps. Terminals are excluded.	Bulles pega texto e imágenes por separado en los chats. No se aplica al terminal.	Bulles fügt Text und Bilder in Chats nacheinander ein. Terminals sind ausgenommen.	O Bulles cola texto e imagens em sequência nos chats. Não se aplica ao terminal.	Bulles 会在聊天应用中依次粘贴文本和图片。终端除外。	चैट में Bulles टेक्स्ट और चित्र क्रम से चिपकाता है। टर्मिनल पर लागू नहीं।	يلصق Bulles النص والصور بالتتابع في تطبيقات الدردشة. لا ينطبق ذلك على الطرفية.
+Clé enregistrée dans le trousseau.	Key saved to Keychain.	Clave guardada en el llavero.	Schlüssel im Schlüsselbund gespeichert.	Chave salva no Chaves.	密钥已存入钥匙串。	कुंजी कीचेन में सहेजी गई।	حُفظ المفتاح في سلسلة المفاتيح.
+Clé enregistrée.	Key saved.	Clave guardada.	Schlüssel gespeichert.	Chave salva.	密钥已保存。	कुंजी सहेजी गई।	تم حفظ المفتاح.
+Échec de l’enregistrement.	Couldn’t save.	No se pudo guardar.	Speichern fehlgeschlagen.	Não foi possível salvar.	保存失败。	सहेजना विफल।	تعذّر الحفظ.
+Clé	Key	Clave	Schlüssel	Chave	密钥	कुंजी	مفتاح
+Clé API	API key	Clave API	API-Schlüssel	Chave de API	API 密钥	API कुंजी	مفتاح API
+Elle est conservée dans le trousseau de macOS.	Saved in your macOS Keychain.	Se guarda en tu llavero de macOS.	Wird im macOS-Schlüsselbund gespeichert.	Salva no Chaves do macOS.	保存在 macOS 钥匙串中。	macOS कीचेन में सहेजी जाती है।	يُحفظ في سلسلة مفاتيح macOS.
+Vérification des captures…	Checking screenshots…	Verificando capturas…	Bilder werden geprüft…	Verificando capturas…	正在核对截图…	स्क्रीनशॉट जाँचे जा रहे हैं…	جارٍ التحقق من اللقطات…
+Transcription en cours…	Transcribing…	Transcribiendo…	Transkription läuft…	Transcrevendo…	正在转写…	ट्रांसक्रिप्शन जारी…	جارٍ النسخ…
+Enregistrement impossible	Couldn’t record	No se pudo grabar	Aufnahme fehlgeschlagen	Não foi possível gravar	无法录制	रिकॉर्ड नहीं हो सका	تعذّر التسجيل
+Session non enregistrée	Session not saved	Sesión sin guardar	Sitzung nicht gespeichert	Sessão não salva	会话未保存	सत्र नहीं सहेजा गया	لم تُحفظ الجلسة
+Afficher le panneau	Show panel	Mostrar panel	Fenster anzeigen	Mostrar painel	显示面板	पैनल दिखाएँ	إظهار اللوحة
+Masquer le panneau	Hide panel	Ocultar panel	Fenster ausblenden	Ocultar painel	隐藏面板	पैनल छिपाएँ	إخفاء اللوحة
+Démarrer l'enregistrement	Start recording	Iniciar grabación	Aufnahme starten	Iniciar gravação	开始录制	रिकॉर्डिंग शुरू करें	بدء التسجيل
+Arrêter et transcrire	Stop and transcribe	Detener y transcribir	Stoppen und transkribieren	Parar e transcrever	停止并转写	रोकें और ट्रांसक्राइब करें	إيقاف ونسخ
+Voir les enregistrements	View recordings	Ver grabaciones	Aufnahmen anzeigen	Ver gravações	查看录制记录	रिकॉर्डिंग देखें	عرض التسجيلات
+Afficher les bulles et les captures	Show annotations and screenshots	Mostrar notas y capturas	Markierungen und Bilder anzeigen	Mostrar anotações e capturas	显示标注和截图	टिप्पणियाँ और स्क्रीनशॉट दिखाएँ	عرض التعليقات واللقطات
+Masquer le panneau : l'enregistrement continue	Hide panel and keep recording	Ocultar panel y seguir grabando	Fenster ausblenden und weiter aufnehmen	Ocultar painel e continuar gravando	隐藏面板并继续录制	पैनल छिपाएँ और रिकॉर्डिंग जारी रखें	إخفاء اللوحة ومتابعة التسجيل
+Réduire en petite barre	Collapse to toolbar	Reducir a una barra	Zur Leiste verkleinern	Recolher para a barra	收起为工具栏	टूलबार में समेटें	تصغير إلى شريط
+Cliquer pour ouvrir la capture	Click to open screenshot	Haz clic para abrir la captura	Bild durch Klicken öffnen	Clique para abrir a captura	点击打开截图	स्क्रीनशॉट खोलने के लिए क्लिक करें	انقر لفتح اللقطة
+Bulles créées	Annotations created	Anotaciones creadas	Markierungen erstellt	Anotações criadas	已创建的标注	बनाई गई टिप्पणियाँ	التعليقات المنشأة
+Capture impossible	Screenshot failed	Error de captura	Bildaufnahme fehlgeschlagen	Falha na captura	截图失败	स्क्रीनशॉट विफल	تعذّر التقاط الصورة
+Dernières phrases en cours de transcription…	Transcribing the last words…	Transcribiendo las últimas palabras…	Letzte Worte werden transkribiert…	Transcrevendo as últimas palavras…	正在转写最后几句话…	अंतिम शब्द लिखे जा रहे हैं…	جارٍ نسخ الكلمات الأخيرة…
+Direct interrompu : la transcription sera faite à l'arrêt	Live transcript interrupted. Transcription will resume when you stop.	Transcripción en directo interrumpida. Se transcribirá al detenerse.	Live-Transkription unterbrochen. Transkription erfolgt beim Stoppen.	Transcrição ao vivo interrompida. A transcrição será feita ao parar.	实时转写中断，将在停止时转写。	लाइव ट्रांसक्रिप्शन रुका। रिकॉर्डिंग रोकने पर दोबारा प्रयास होगा।	انقطع النسخ المباشر. سيُستأنف عند إيقاف التسجيل.
+Afficher le dossier dans le Finder	Show folder in Finder	Mostrar carpeta en Finder	Ordner im Finder anzeigen	Mostrar pasta no Finder	在访达中显示文件夹	Finder में फ़ोल्डर दिखाएँ	عرض المجلد في فايندر
+Supprimer cet enregistrement	Delete this recording	Eliminar esta grabación	Diese Aufnahme löschen	Excluir esta gravação	删除此录制	यह रिकॉर्डिंग हटाएँ	حذف هذا التسجيل
+Le texte, l'audio et les captures vont dans la corbeille.	Text, audio and screenshots will move to the Trash.	El texto, audio y capturas irán a la papelera.	Text, Audio und Bilder landen im Papierkorb.	Texto, áudio e capturas irão para o Lixo.	文字、音频和截图将移到废纸篓。	टेक्स्ट, ऑडियो और स्क्रीनशॉट ट्रैश में जाएँगे।	سيُنقل النص والصوت واللقطات إلى سلة المهملات.
+Rien n'a été dit pendant cet enregistrement.	No speech in this recording.	No se habló durante esta grabación.	In dieser Aufnahme wurde nicht gesprochen.	Não houve fala nesta gravação.	这次录制中没有语音。	इस रिकॉर्डिंग में कोई आवाज़ नहीं थी।	لم يُسجّل كلام في هذا التسجيل.
+Le texte mis en forme. Quand tu le colles, les images suivent.	Copy the transcript with its image references.	Copiar la transcripción con referencias a imágenes.	Transkript mit Bildverweisen kopieren.	Copiar a transcrição com referências às imagens.	复制含图片引用的转写。	चित्र संदर्भ सहित ट्रांसक्रिप्ट कॉपी करें।	نسخ النص مع مراجع الصور.
+Les captures seules, pour les coller après le texte	Copy screenshots separately	Copiar solo las capturas	Bilder separat kopieren	Copiar apenas as capturas	单独复制截图	केवल स्क्रीनशॉट कॉपी करें	نسخ اللقطات وحدها
+Espace occupé par le texte, les captures et l'audio encore conservé	Storage used by saved session files	Espacio de los archivos guardados	Speicherplatz der Sitzungsdateien	Espaço dos arquivos salvos	会话文件占用的空间	सत्र फ़ाइलों द्वारा इस्तेमाल जगह	المساحة التي تشغلها ملفات الجلسات
+Aucun composant accessible à cet endroit.	No accessible element here.	No hay ningún elemento accesible aquí.	Hier ist kein zugängliches Element.	Nenhum elemento acessível aqui.	此处没有可访问的元素。	यहाँ कोई सुलभ तत्व नहीं है।	لا يوجد عنصر متاح هنا.
+Bulles enregistre l’écran sous le pointeur et le micro. Pendant la capture, cliquez sur Stylo pour dessiner. Double-cliquez et maintenez le second clic pour sélectionner un composant. Relâchez pour capturer.	Record the screen under the pointer and the microphone. Use Pen to draw, or double-click and hold to select an element. Release to capture.	Graba la pantalla bajo el puntero y el micrófono. Usa Lápiz para dibujar o mantén el segundo clic para seleccionar. Suelta para capturar.	Bildschirm unter dem Zeiger und Mikrofon aufnehmen. Mit dem Stift zeichnen oder Doppelklick halten, um ein Element auszuwählen. Zum Erfassen loslassen.	Grave a tela sob o cursor e o microfone. Use a Caneta para desenhar ou segure o segundo clique para selecionar. Solte para capturar.	录制指针所在屏幕和麦克风。用画笔绘制，或双击并按住以选择元素。松开即可截图。	पॉइंटर वाली स्क्रीन और माइक्रोफ़ोन रिकॉर्ड करें। पेन से बनाएँ या चयन के लिए डबल-क्लिक करके दबाए रखें। कैप्चर के लिए छोड़ें।	سجّل الشاشة أسفل المؤشر والميكروفون. استخدم القلم للرسم أو انقر مرتين مع الاستمرار لتحديد عنصر. أفلت للالتقاط.
+Autorisation	Permission	Permiso	Berechtigung	Permissão	权限	अनुमति	إذن
+Autorisations	Permissions	Permisos	Berechtigungen	Permissões	权限	अनुमतियाँ	الأذونات
+Masquer	Hide	Ocultar	Ausblenden	Ocultar	隐藏	छिपाएँ	إخفاء
+Coller la clé API	Paste API key	Pegar clave API	API-Schlüssel einfügen	Colar chave de API	粘贴 API 密钥	API कुंजी पेस्ट करें	لصق مفتاح API
+Coller la clé TypeSafe	Paste TypeSafe key	Pegar clave de TypeSafe	TypeSafe-Schlüssel einfügen	Colar chave TypeSafe	粘贴 TypeSafe 密钥	TypeSafe कुंजी पेस्ट करें	لصق مفتاح TypeSafe
+Copier le texte	Copy text	Copiar texto	Text kopieren	Copiar texto	复制文本	टेक्स्ट कॉपी करें	نسخ النص
+Modifier	Edit	Editar	Bearbeiten	Editar	编辑	संपादित करें	تحرير
+Montre ce que	Show what	Muestra qué	Zeig, was	Mostra o que	直观展示	दिखाएँ क्या	أرِنا ما
+tu veux changer.	you want to change.	quieres cambiar.	du ändern möchtest.	queres mudar.	你想改变的地方。	बदलना है।	تريد تغييره.
+Capture commentée	Narrated capture	Captura comentada	Kommentierte Aufnahme	Captura comentada	录制讲解	वर्णित रिकॉर्डिंग	تسجيل مع شرح
+Écran, micro et stylo	Screen, microphone and pen	Pantalla, micrófono y lápiz	Bildschirm, Mikrofon und Stift	Ecrã, microfone e caneta	屏幕、麦克风和画笔	स्क्रीन, माइक्रोफ़ोन और पेन	الشاشة والميكروفون والقلم
+Dernière session	Last session	Última sesión	Letzte Sitzung	Última sessão	上次会话	पिछला सत्र	آخر جلسة
+Annotations	Annotations	Anotaciones	Anmerkungen	Anotações	标注	टिप्पणियाँ	التعليقات التوضيحية

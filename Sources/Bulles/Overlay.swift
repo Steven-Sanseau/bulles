@@ -1,4 +1,5 @@
 import AppKit
+import RocMetal
 
 /// Draws the highlight of the hovered element. One transparent, click-through window per screen.
 private final class PenPanel: NSPanel {
@@ -9,7 +10,18 @@ enum SelectionGesture { case began, moved, ended }
 
 final class OverlayView: NSView {
     private var stroke: [CGPoint] = []
-    private var ink = PenStroke()
+    private var metal: RocSurface?
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        if let resources = Bundle.main.resourceURL, let view = try? RocSurface(resources: resources, engineName: "ink", onAction: { _ in }) {
+            view.frame = bounds
+            view.autoresizingMask = [.width,.height]
+            addSubview(view)
+            metal = view
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func hitTest(_ point: NSPoint) -> NSView? { bounds.contains(point) ? self : nil }
     var onStroke: (([CGPoint]) -> Void)?
     var onSelection: ((SelectionGesture, CGPoint) -> Void)?
     private var hold: Timer?
@@ -50,8 +62,6 @@ final class OverlayView: NSView {
         guard onStroke != nil else { return }
         let point = convert(event.locationInWindow, from: nil)
         stroke = [point]
-        ink = PenStroke()
-        ink.append(point)
         needsDisplay = true
     }
     override func mouseDragged(with event: NSEvent) {
@@ -66,7 +76,6 @@ final class OverlayView: NSView {
         let point = convert(event.locationInWindow, from: nil)
         let last = stroke[stroke.count - 1]
         let before = stroke.dropLast().last ?? last
-        ink.append(point)
         stroke.append(point)
         let dirty = CGRect(origin: before, size: .zero).union(CGRect(origin: last, size: .zero))
             .union(CGRect(origin: point, size: .zero)).insetBy(dx: -4, dy: -4)
@@ -85,7 +94,6 @@ final class OverlayView: NSView {
         guard let window, let onStroke, !stroke.isEmpty else { return }
         let end = convert(event.locationInWindow, from: nil)
         stroke.append(end)
-        ink.append(end)
         let top = NSScreen.screens.first?.frame.maxY ?? 0
         onStroke(stroke.map {
             let global = window.convertPoint(toScreen: convert($0, to: nil))
@@ -106,36 +114,29 @@ final class OverlayView: NSView {
     var label = ""
     var badge: Int?
 
-    static let accent = NSColor(calibratedRed: 1.0, green: 0.35, blue: 0.2, alpha: 1)
-
     override func draw(_ dirtyRect: NSRect) {
-        if !stroke.isEmpty, let context = NSGraphicsContext.current?.cgContext {
-            ink.draw(in: context)
+        func position(_ p: CGPoint) -> String { "\(Float(p.x)),\(Float(bounds.height - p.y))" }
+        if !stroke.isEmpty {
+            metal?.update(["pen", stroke.map(position).joined(separator: " ")])
             return
         }
-        guard let highlight, highlight.intersects(bounds) else { return }
-        let box = NSBezierPath(cgPath: contour.path(in: highlight))
-        Self.accent.withAlphaComponent(badge == nil ? 0.12 : 0.28).setFill()
-        box.fill()
-        Self.accent.setStroke()
-        box.lineWidth = 2
-        box.stroke()
-
-        let text = badge.map { "Bulle \($0)" } ?? label
-        guard !text.isEmpty else { return }
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
-            .foregroundColor: NSColor.white,
-        ]
-        let string = NSAttributedString(string: text, attributes: attributes)
-        let size = string.size()
-        var pill = CGRect(x: highlight.minX, y: highlight.maxY + 6, width: size.width + 16, height: size.height + 8)
-        if pill.maxY > bounds.maxY - 4 { pill.origin.y = highlight.minY - pill.height - 6 }
-        if pill.minY < bounds.minY + 4 { pill.origin.y = highlight.maxY - pill.height - 6 }
-        pill.origin.x = min(max(pill.minX, bounds.minX + 4), bounds.maxX - pill.width - 4)
-        Self.accent.setFill()
-        NSBezierPath(roundedRect: pill, xRadius: 6, yRadius: 6).fill()
-        string.draw(at: CGPoint(x: pill.minX + 8, y: pill.minY + 4))
+        guard let highlight, highlight.intersects(bounds) else { metal?.update([]); return }
+        let path = NSBezierPath(cgPath: contour.path(in: highlight)).flattened
+        var contours = [String](), points = [String]()
+        var point = NSPoint.zero
+        for index in 0..<path.elementCount {
+            switch path.element(at: index, associatedPoints: &point) {
+            case .moveTo:
+                if !points.isEmpty { contours.append(points.joined(separator: " ")) }
+                points = [position(point)]
+            case .lineTo: points.append(position(point))
+            case .closePath: if let first = points.first { points.append(first) }
+            default: break
+            }
+        }
+        if !points.isEmpty { contours.append(points.joined(separator: " ")) }
+        metal?.update(["component", contours.joined(separator: "|"), badge.map { "#\($0)" } ?? label,
+                       position(CGPoint(x: max(0,highlight.minX), y: min(bounds.height,highlight.maxY+22)))])
     }
 }
 

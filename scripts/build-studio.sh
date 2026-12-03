@@ -6,7 +6,9 @@ studio="$root/build/Bulles Studio.app"
 ROC_UI_MATERIAL=sidebar "$kit/build-app" "$root/Studio/Main.roc" "$studio" app.bulles.Studio
 "$root/scripts/build-app.sh"
 ditto "$root/build/Bulles.app" "$studio/Contents/Resources/Bulles.app"
-cp "$root/Resources/AppIcon.icns" "$studio/Contents/Resources/"
+cp "$root/Resources/Interface.tsv" "$studio/Contents/Resources/"
+plutil -insert RocInterfacePreferences -string app.bulles.interface "$studio/Contents/Info.plist"
+cp "$root/Resources/StudioArtwork.jpg" "$root/Resources/AppIcon.icns" "$studio/Contents/Resources/"
 plutil -insert RocExternalRefresh -bool YES "$studio/Contents/Info.plist"
 plutil -insert CFBundleIconFile -string AppIcon "$studio/Contents/Info.plist"
 # macOS attributes microphone access by the embedded recorder to the enclosing app.

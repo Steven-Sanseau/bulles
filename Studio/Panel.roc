@@ -1,0 +1,135 @@
+app [main!] { pf: platform "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst" }
+import pf.Stderr
+import pf.Path
+import pf.Env
+import Component
+import Kit
+import Shadcn
+import Theme
+import Ui
+
+Model : { fields : List(Str), strings : Dict(Str, Str), picker : Str, command : Str, page : U64, draft : Str }
+Action : [State(Str), Send(Str), Pick(Str), Page(U64), Draft(Str), SaveModel]
+tr = |m, s| m.strings.get(s) ?? s
+at = |m, n| m.fields.get(n) ?? ""
+button = |s, primary, cmd| Shadcn.button({ label: s, primary, on_press: Send(cmd) })
+choices = |key| match key {
+    "provider" => [("openai","OpenAI"),("mistral","Mistral"),("grok","Grok"),("elevenlabs","ElevenLabs"),("gradium","Gradium"),("assemblyai","AssemblyAI")]
+    "language" => [("system","Langue du système"),("fr","Français"),("en","English"),("es","Español"),("de","Deutsch"),("pt","Português"),("zh-Hans","简体中文"),("hi","हिन्दी"),("ar","العربية")]
+    "speech" => [("auto","Détection automatique"),("fr","Français"),("en","English"),("es","Español"),("de","Deutsch"),("pt","Português"),("zh","简体中文"),("hi","हिन्दी"),("ar","العربية")]
+    "zoom" => [("1","× 1"),("1.5","× 1.5"),("2","× 2"),("2.5","× 2.5"),("3","× 3"),("3.5","× 3.5"),("4","× 4")]
+    "audio" | "images" => {
+        options = [("day","Garder 24 heures"),("threeDays","Garder 3 jours"),("week","Garder 7 jours"),("month","Garder 30 jours"),("always","Toujours garder")]
+        if key == "audio" [("none","Supprimer après la transcription")].concat(options) else options
+    }
+    _ => []
+}
+pref = |m, label, value, key| Component.row(12, [
+    Component.flex(1, Shadcn.label(tr(m, label))),
+    Component.fixed(230, if choices(key).is_empty() button(at(m, value), Bool.False, key) else Shadcn.button({ label: at(m, value), primary: Bool.False, on_press: Pick(key) })),
+])
+view : Model -> Component(Action)
+view = |m| {
+    body = if at(m, 0) == "confirm" {
+        Component.surface({ color: Theme.background, radius: 0, padding: 22 }, Component.vertical({ gap: 14, children: [
+            Kit.heading(tr(m, "Enregistrer une spécification vidéo ?")),
+        ].concat(Ui.lines(tr(m, "Bulles enregistre l’écran sous le pointeur et le micro. Pendant la capture, cliquez sur Stylo pour dessiner. Double-cliquez et maintenez le second clic pour sélectionner un composant. Relâchez pour capturer."), 550, 14).map(Shadcn.label)).append(
+            Shadcn.button_group([button(tr(m, "Annuler"), Bool.False, "cancel"), button(tr(m, "Enregistrer"), Bool.True, "start")])
+        )
+        }))
+    } else if at(m, 0) == "settings" and m.picker != "" {
+        items = choices(m.picker).map(|option| { (value,label) = option
+            button(tr(m, label), Bool.False, "select ".concat(m.picker).concat(" ").concat(value))
+        })
+        Component.surface({ color: Theme.background, radius: 0, padding: 24 }, Component.vertical({ gap: 8, children: [
+            Kit.heading(tr(m, "Réglages de Bulles")), Shadcn.separator,
+        ].concat(items).append(Shadcn.button({ label: tr(m, "Annuler"), primary: Bool.False, on_press: Pick("") })) }))
+    } else if at(m, 0) == "settings" {
+        tabs = ["Capture et transcription", "Autorisations", "Raccourcis"]
+        var $i = 0.U64
+        var $links = []
+        for name in tabs {
+            $links = $links.append(Shadcn.toggle({ label: tr(m, name), pressed: m.page == $i, on_press: Page($i) }))
+            $i = $i + 1
+        }
+        rows = if m.page == 1 [
+            pref(m, "Accessibilité", 13, "accessibility"), pref(m, "Enregistrement de l'écran", 14, "screen"),
+            pref(m, "Microphone", 15, "mic"), button(tr(m, "Relancer Bulles"), Bool.False, "relaunch"),
+        ] else if m.page == 2 {
+            var $controls = []
+            var $j = 0.U64
+            for key in ["record", "annotate", "panel", "paste", "purgeMedia"] {
+                $controls = $controls.append(Component.row(6, [
+                    Component.flex(1, Shadcn.label(at(m, 16 + $j * 2))),
+                    Component.fixed(128, button(at(m, 17 + $j * 2), Bool.False, "shortcut ".concat(key))),
+                    Component.fixed(100, button(tr(m, "Par défaut"), Bool.False, "reset ".concat(key))),
+                ]))
+                $j = $j + 1
+            }
+            $controls
+        } else [
+            pref(m, "Transcription", 1, "provider"),
+            Component.row(8, [Component.flex(1, Shadcn.input({ value: m.draft, placeholder: at(m, 2), on_change: |v| Draft(v) })), Component.fixed(120, Shadcn.button({ label: tr(m, "Enregistrer"), primary: Bool.False, on_press: SaveModel }))]),
+            button(tr(m, "Coller la clé API"), Bool.False, "provider-key"),
+            pref(m, "Langue parlée", 3, "speech"), pref(m, "Langue de l’interface", 4, "language"),
+            pref(m, "Zoom de la capture", 5, "zoom"), pref(m, "Audio des enregistrements", 6, "audio"),
+            pref(m, "Captures d’écran", 7, "images"), pref(m, "Avec ⌘V, coller les images juste après le texte", 8, "paste-images"),
+            pref(m, "Vérifier les captures avec Jev", 9, "jev"),
+            if at(m, 10) == "on" button(tr(m, "Coller la clé TypeSafe"), Bool.False, "jev-key") else Kit.space,
+        ]
+        Component.surface({ color: Theme.background, radius: 0, padding: 18 }, Component.vertical({ gap: 7, children: [
+            Kit.heading(tr(m, "Réglages de Bulles")), Shadcn.button_group($links), Shadcn.separator,
+        ].concat(rows).append(Kit.caption(at(m, 11))) }))
+    } else {
+        running = at(m, 1) == "recording"
+        controls = if running [
+            button(tr(m, if at(m, 6) == "on" "Stylo" else "Annoter un élément"), at(m, 5) == "on", "pen"),
+            button(tr(m, "Arrêter"), Bool.True, "stop"),
+        ] else if at(m, 1) == "done" [button(tr(m, "Sessions"), Bool.False, "sessions")] else []
+        expanded = at(m, 7) == "on"
+        levels = at(m, 8).split_on(",").map(|v| {
+            height = F32.max(2, F32.min(15, F32.from_str(v) ?? 2))
+            Component.flex(1, Component.column(0, [
+                Component.fixed((16-height)/2, Kit.space),
+                Component.fixed(height, Component.surface({ color: Theme.brand, radius: 2, padding: 0 }, Kit.space)),
+            ]))
+        })
+        header = Component.row(8, [Component.fixed(64, Shadcn.badge(at(m, 2))),
+            Component.flex(1, Shadcn.label(at(m, 3))), Component.fixed(68, Component.row(2, levels))])
+        speech = Ui.lines(at(m, 4), 380, 14)
+        count = if expanded 4 else 2
+        visible = speech.drop_first(speech.len().minus_saturated(count)).map(|s| Shadcn.label(s))
+        children = [header].concat(visible).append(Shadcn.button_group(controls.concat([
+            button(if expanded "−" else "+", Bool.False, "expand"),
+            button(tr(m, "Masquer"), Bool.False, "hide"),
+        ])))
+        more = if expanded m.fields.drop_first(9).map(|s| Kit.caption(s)) else []
+        Component.surface({ color: Theme.side, radius: 18, padding: 12 }, Component.vertical({ gap: 8, children: children.concat(more) }))
+    }
+    Component.listen(Component.themed(body), "state", |s| State(s))
+}
+main! = |args| {
+    exe = Env.exe_path!() ?? Path.utf8("")
+    table = Path.read_utf8!((exe.parent() ?? exe).join("Interface.tsv")) ?? ""
+    rows = table.split_on("\n")
+    lang = Env.var_str!("ROC_INTERFACE_LANGUAGE") ?? "fr"
+    col = (rows.get(0) ?? "").split_on("\t").find_first_index(|v| v == lang) ?? 0
+    var $strings = Dict.empty()
+    for row in rows {
+        cells = row.split_on("\t")
+        if cells.len() == 8 { $strings = $strings.insert(cells.get(0) ?? "", cells.get(col) ?? "") }
+    }
+    initial : Model
+    initial = { fields: [], strings: $strings, picker: "", page: 0, draft: "", command: "" }
+    Component.run_with!(initial, view, |m, action| match action {
+        State(s) => { ..m, fields: s.split_on("\t") }
+        Pick(key) => { ..m, picker: key }
+        Page(n) => { ..m, page: n }
+        Draft(s) => { ..m, draft: s }
+        Send(s) => { ..m, command: s, picker: "", draft: if s.starts_with("select provider ") "" else m.draft }
+        SaveModel => { ..m, command: "model ".concat(m.draft), draft: "" }
+    }, args.contains("--inspect"), |m| {
+        if m.command != "" { Stderr.line!("action:".concat(m.command)) ?? {} }
+        { ..m, command: "" }
+    })
+}

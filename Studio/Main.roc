@@ -7,32 +7,77 @@ import Shadcn
 import Component
 import Kit
 import Theme
+import Ui
+import View
 
 Session : { folder : Str, title : Str, order : U64, video : Bool }
-Action : [Sync, Refresh, Select(U64), Page(U64), Edit(Str), Save, Record, Settings, Reveal, Play]
-Model : { root : Str, sessions : List(Session), page : U64, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Check, Read, Write, Launch, Preferences, Folder, Movie] }
+Action : [Home, Library, ShowEdit, Moment(U64), More, Sync, Refresh, Select(U64), Page(U64), Edit(Str), Save, Record, Settings, Reveal, Play, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
+MomentData : { speech : Str, file : Str, time : Str }
+Model : { home : Bool, resources : Str, editing : Bool, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), page : U64, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Check, Read, Write, Launch, Preferences, Folder, Movie, Copy(Str)] }
+
+tr = |m, key| m.strings.get(key) ?? key
 
 update : Model, Action -> Model
 update = |m, action| match action {
+	Home => { ..m, home: Bool.True }
+    Library => { ..m, home: Bool.False }
+    ShowEdit => { ..m, editing: Bool.True, more: Bool.False }
+    More => { ..m, more: !m.more, confirming: Bool.False }
+    Moment(i) => { ..m, moment: i }
 	Sync => { ..m, request: Check }
-	Refresh => if (m.document == m.saved) { ..m, request: Load } else { ..m, notice: "Enregistrez les modifications avant d’actualiser." }
-	Select(n) => if (m.document == m.saved) { ..m, selected: n, request: Read } else { ..m, notice: "Enregistrez les modifications avant de changer de session." }
-	Page(n) => { ..m, page: n }
+	Refresh => if (m.document == m.saved) { ..m, request: Load } else { ..m, notice: tr(m, "Enregistrez les modifications avant d’actualiser.") }
+	Select(n) => if (m.document == m.saved) { ..m, selected: n, home: Bool.False, confirming: Bool.False, request: Read } else { ..m, notice: tr(m, "Enregistrez les modifications avant de changer de session.") }
+	Page(n) => { ..m, page: n, confirming: Bool.False }
 	Edit(value) => { ..m, document: value }
 	Save => { ..m, request: Write }
 	Record => { ..m, request: Launch }
 	Settings => { ..m, request: Preferences }
 	Reveal => { ..m, request: Folder }
 	Play => { ..m, request: Movie }
+    CopyText => { ..m, request: Copy("text") }
+    CopyImages => { ..m, request: Copy("images") }
+    Trash => { ..m, confirming: Bool.True }
+    CancelTrash => { ..m, confirming: Bool.False }
+    ConfirmTrash => { ..m, request: Copy("trash"), confirming: Bool.False }
 }
 
+parse = |raw| {
+    var $list = []
+    var $current = { speech: "", file: "", time: "" }
+    for line in raw.split_on("\n") {
+        if line.starts_with("## ") {
+            if $current.speech != "" or $current.file != "" { $list = $list.append($current) }
+            parts = line.split_on("(")
+            time = if parts.len() > 1 (parts.last() ?? "").drop_suffix(")") else ""
+            $current = { speech: "", file: "", time }
+        } else if line.starts_with("![") {
+            ref = (line.split_on("](").last() ?? "").drop_suffix(")").drop_prefix("<").drop_suffix(">")
+            name = (ref.split_on("/").last() ?? "").drop_suffix(".png")
+            digits = name.to_utf8()
+            if !digits.is_empty() and digits.all(|c| c >= 48 and c <= 57) {
+                $current = { ..$current, file: name.concat(".png") }
+            }
+        } else if line != "" and !line.starts_with("- ") and !line.starts_with("[Lire la vidéo]") and !line.starts_with("> ") {
+            $current = { ..$current, speech: if $current.speech == "" line else $current.speech.concat(" ").concat(line) }
+        }
+    }
+    if $current.speech != "" or $current.file != "" { $list = $list.append($current) }
+    $list
+}
+
+display_date = |title| {
+    parts = title.split_on("_")
+    clock = (parts.get(1) ?? "").split_on("-")
+    if clock.len() < 2 { return title }
+    (parts.get(0) ?? "").concat("   ·   ").concat(clock.get(0) ?? "").concat(":").concat(clock.get(1) ?? "")
+}
 load_doc! = |m| match m.sessions.get(m.selected) {
 	Ok(session) => {
 		folder = Path.utf8(session.folder)
 		content = Path.read_utf8!(folder.join("spec.md")) ?? (Path.read_utf8!(folder.join("session.md")) ?? "")
-		{ ..m, document: content, saved: content }
+		{ ..m, document: content, saved: content, editing: Bool.False, more: Bool.False, moment: 0, moments: parse(content) }
 	}
-	Err(_) => { ..m, document: "", saved: "" }
+	Err(_) => { ..m, document: "", saved: "", moments: [], moment: 0 }
 }
 
 perform! = |model| {
@@ -57,14 +102,14 @@ perform! = |model| {
 			sorted = $sessions.sort_with(|a, b| if (a.order > b.order) Before else if (a.order < b.order) After else Same)
 			if model.request == Check {
 				if sorted == m.sessions { return m }
-				if m.document != m.saved { return { ..m, notice: "Nouvelle session disponible. Enregistrez vos modifications, puis actualisez." } }
+				if m.document != m.saved { return { ..m, notice: tr(m, "Nouvelle session disponible. Enregistrez vos modifications, puis actualisez.") } }
 			}
-			load_doc!({ ..m, sessions: sorted, selected: 0, page: 0, notice: "" })
+			load_doc!({ ..m, sessions: sorted, selected: 0, page: 0, confirming: Bool.False, notice: "" })
 		}
 		Write => match m.sessions.get(m.selected) {
 			Ok(s) => {
 				result = Path.write_utf8!(Path.utf8(s.folder).join("spec.md"), m.document)
-				if (result.is_ok()) { ..m, saved: m.document, notice: "Spécification enregistrée." } else { ..m, notice: "Écriture impossible." }
+				if (result.is_ok()) { ..m, saved: m.document, moments: parse(m.document), editing: Bool.False, notice: tr(m, "Spécification enregistrée.") } else { ..m, notice: tr(m, "Écriture impossible.") }
 			}
 			Err(_) => m
 		}
@@ -74,57 +119,158 @@ perform! = |model| {
 			route = if (model.request == Preferences) "bulles://settings" else "bulles://video-spec"
 			result = Cmd.new("/usr/bin/open").args(["-a", OsStr.utf8(recorder), OsStr.utf8(route)]).run!()
 			ok = match result { Ok(output) => output.require_success().is_ok(), Err(_) => Bool.False }
-			{ ..m, notice: if (ok and model.request == Preferences) "" else if (ok) "Confirmez la capture dans Bulles, puis cliquez sur Stylo dans le panneau flottant." else "Impossible d’ouvrir l’enregistreur." }
+			{ ..m, notice: if (ok and model.request == Preferences) "" else if (ok) tr(m, "Confirmez la capture dans Bulles, puis cliquez sur Stylo dans le panneau flottant.") else tr(m, "Impossible d’ouvrir l’enregistreur.") }
 		}
-		Folder | Movie => match m.sessions.get(m.selected) {
+        Copy(kind) => match m.sessions.get(m.selected) {
+            Ok(s) => {
+                exe = Env.exe_path!() ?? Path.utf8("")
+                helper = (exe.parent() ?? exe).join("Bulles.app/Contents/MacOS/Bulles").to_str() ?? ""
+                result = Cmd.new(OsStr.utf8(helper)).args(["--session-action", OsStr.utf8(kind), OsStr.utf8(s.folder)]).run!()
+                ok = match result { Ok(output) => output.require_success().is_ok(), Err(_) => Bool.False }
+                if ok and kind == "trash" {
+                    remaining = m.sessions.keep_if(|entry| entry.folder != s.folder)
+                    index = U64.min(m.selected, remaining.len().minus_saturated(1))
+                    load_doc!({ ..m, selected: index, page: index // 6, sessions: remaining, notice: "" })
+                } else { ..m, notice: if ok tr(m, if kind == "text" "Texte copié" else "Captures copiées") else tr(m, "Fichier indisponible pour cette session.") }
+            }
+            Err(_) => m
+        }
+        Folder | Movie => match m.sessions.get(m.selected) {
 			Ok(s) => {
 				path = if (model.request == Movie) Path.utf8(s.folder).join("ecran.mov").to_str() ?? "" else s.folder
 				result = Cmd.new("/usr/bin/open").arg(OsStr.utf8(path)).run!()
 				ok = match result { Ok(output) => output.require_success().is_ok(), Err(_) => Bool.False }
-				{ ..m, notice: if (ok) "" else "Fichier indisponible pour cette session." }
+				{ ..m, notice: if (ok) "" else tr(m, "Fichier indisponible pour cette session.") }
 			}
 			Err(_) => m
 		}
 	}
 }
 
+text = |s, size, color| Shadcn.typography({ text: s, size, color })
+space = |h| Component.fixed(h, Kit.space)
+action_button = |s, primary, action| Shadcn.button({ label: s, primary, on_press: action })
+nav = |s, selected, action| Component.press(View.nav("", s, selected), action)
+picture = |path| Component.plain(View.picture(path))
+landing = |m| {
+    heading = Component.column(0,[Component.fixed(60,text(tr(m, "Montre ce que"), 55, 0xfff3e9ff)), Component.fixed(68,text(tr(m, "tu veux changer."),55,0xfff3e9ff))])
+    capture = Component.surface({ color: 0xf4c4bc45, radius: 18, padding: 1 },
+        Component.surface({ color: 0x19121cd9, radius: 17, padding: 17 }, Component.row(12, [
+            Component.flex(1, Component.column(1, [
+                Component.fixed(26, text(tr(m, "Capture commentée"), 19, 0xfff3e9ff)),
+                Component.fixed(20, text(tr(m, "Écran, micro et stylo"), 13, 0xd8c5d1ff)),
+            ])),
+            Component.fixed(138, Component.press(View.pill("",tr(m, "Enregistrer")), Record)),
+        ])))
+    recent = match m.sessions.first() {
+        Ok(session) => Component.row(12, [Component.fixed(180, text(tr(m, "Dernière session"), 13, 0xd1c1caff)), Component.fixed(200, nav(display_date(session.title), Bool.False, Select(0))), Component.flex(1, Kit.space)])
+        Err(_) => Kit.space
+    }
+    hero = Component.column(10, [
+        Component.fixed(40, Component.row(8, [
+            Component.fixed(37, picture(m.resources.concat("/AppIcon.icns"))), Component.flex(1, text("Bulles", 27, 0xfff3e9ff)),
+            Component.fixed(88, nav(tr(m, "Sessions"), Bool.False, Library)), Component.fixed(128, nav(tr(m, "Réglages…"), Bool.False, Settings)),
+        ])),
+        Component.flex(1, Kit.space),
+        Component.fixed(135, heading),
+        Component.fixed(85, Component.row(0,[Component.flex(7,capture),Component.flex(3,Kit.space)])),
+        Component.flex(1, Kit.space),
+        Component.fixed(30, recent),
+        Component.fixed(16, text(m.notice, 12, Theme.muted)),
+    ])
+    Component.backdrop(m.resources.concat("/StudioArtwork.jpg"), Component.surface({ color: 0x110d171c, radius: 0, padding: 48 }, hero))
+}
+ink : U32
+ink = 0x20221fff
+muted : U32
+muted = 0x5d635fff
+paper : U32
+paper = 0xf7f7f3ff
+accent : U32
+accent = 0xdb4e23ff
+chip = |s, bg, fg, msg| Component.clickable(Component.surface({ color: bg, radius: 8, padding: 8 },text(s,14,fg)), msg)
 view : Model -> Component(Action)
 view = |m| {
-	var $index = m.page * 6
-	var $links = []
-	for session in m.sessions.drop_first($index).take_first(6) {
-		$links = $links.append(Shadcn.toggle({ label: session.title, pressed: $index == m.selected, on_press: Select($index) }))
-		$index = $index + 1
-	}
-	pages = (m.sessions.len() + 5) // 6
-	pager = if (pages > 1) [Shadcn.pagination({ page: m.page, pages, on_page: |n| Page(n) })] else []
-	rail = Shadcn.sidebar(Component.vertical({ gap: 12, children: [
-		Kit.heading("Bulles"), Kit.button({ label: "Nouvelle capture", primary: Bool.True, on_press: Record }),
-		Kit.button({ label: "Réglages de transcription", primary: Bool.False, on_press: Settings }),
-		Shadcn.separator, Kit.caption("Sessions"),
-	].concat($links).concat(pager).append(Kit.button({ label: "Actualiser", primary: Bool.False, on_press: Refresh })) }))
-	content = match m.sessions.get(m.selected) {
-		Ok(s) => Component.column(14, [
-			Component.content(Kit.heading("Spécification")), Component.content(Kit.caption(s.title)),
-			Component.flex(1, Shadcn.textarea({ value: m.document, on_change: |v| Edit(v) })),
-			Component.fixed(36, Shadcn.button_group([
-				Kit.button({ label: "Voir les captures", primary: Bool.False, on_press: Reveal }),
-				if (s.video) Kit.button({ label: "Lire la vidéo", primary: Bool.False, on_press: Play }) else Kit.caption("Session sans vidéo"),
-				Kit.button({ label: "Enregistrer", primary: Bool.True, on_press: Save }),
-			])),
-			Component.content(Kit.caption(m.notice)),
-		])
-		Err(_) => Component.vertical({ gap: 14, children: [Kit.heading("Spécifications"), Shadcn.empty({
-			title: "Votre première spécification", description: "Enregistrez l’écran, expliquez la modification et entourez la zone concernée.",
-			action: Kit.button({ label: "Enregistrer une spécification", primary: Bool.True, on_press: Record }),
-		}), Kit.caption(m.notice)] })
-	}
-	Component.listen(Component.themed(Component.row(0, [Component.fixed(242, rail), Component.flex(1, Component.surface({ color: Theme.background, radius: 0, padding: 34 }, content))])), "refresh", |_| Sync)
+    if m.home { return Component.listen(Component.themed(landing(m)), "refresh", |_| Sync) }
+    var $index = m.page * 6
+    var $links = []
+    for session in m.sessions.drop_first($index).take_first(6) {
+        $links = $links.append(Component.fixed(38, chip(display_date(session.title), if $index == m.selected 0xdaddd6ff else 0x00000000, ink, Select($index))))
+        $index = $index + 1
+    }
+    pages = (m.sessions.len() + 5) // 6
+    pager = if pages > 1 [Component.fixed(30, Shadcn.pagination({ page: m.page, pages, on_page: |n| Page(n) }))] else []
+    rail = Component.surface({ color: 0xeceee8ff, radius: 0, padding: 20 }, Component.column(6, [
+        Component.fixed(34, Component.row(8, [Component.fixed(34, picture(m.resources.concat("/AppIcon.icns"))), Component.flex(1, text("Bulles", 24, ink))])),
+        Component.fixed(31, chip(tr(m,"Studio"),0x00000000,muted,Home)), space(4), Component.fixed(36, chip(tr(m, "Nouvelle capture"),ink,paper,Record)),
+        space(20), Component.fixed(19, text(tr(m, "Sessions"), 13, muted)),
+    ].concat($links).concat(pager).concat([Component.flex(1, Kit.space), Component.fixed(1, Shadcn.separator),
+        Component.fixed(30, chip(tr(m, "Actualiser"),0x00000000,muted,Refresh)), Component.fixed(30, chip(tr(m, "Réglages de Bulles"),0x00000000,muted,Settings))])))
+    content = match m.sessions.get(m.selected) {
+        Err(_) => Component.column(12, [
+            Component.flex(1, Component.surface({ color: Theme.sunk, radius: 16, padding: 2 }, picture(m.resources.concat("/StudioArtwork.jpg")))),
+            space(4), Component.fixed(45, text(tr(m, "Votre première spécification"), 32, ink)),
+            Component.fixed(44, text(tr(m, "Enregistrez l’écran, expliquez la modification et entourez la zone concernée."), 16, muted)),
+            Component.fixed(40, Component.row(0, [Component.fixed(214, chip(tr(m, "Nouvelle capture"),ink,paper,Record)), Component.flex(1, Kit.space)])),
+        ])
+        Ok(s) => {
+            n = m.moments.get(m.moment) ?? { speech: "", file: "", time: "" }
+            header = Component.row(8, [Component.flex(1, text(tr(m, "Spécification"), 30, ink)),
+                Component.fixed(114, chip(tr(m, if m.editing "Enregistrer" else "Modifier"),0xe8eae4ff,ink,if m.editing Save else ShowEdit)),
+                Component.fixed(46, chip("•••",0xe8eae4ff,ink,More))])
+            tools = if m.confirming [Component.fixed(36, Shadcn.button_group([action_button(tr(m, "Annuler"), Bool.False, CancelTrash), action_button(tr(m, "Mettre à la corbeille"), Bool.True, ConfirmTrash)]))]
+                else if m.more [Component.fixed(36, Shadcn.button_group([action_button(tr(m, "Voir les captures"), Bool.False, Reveal), action_button(tr(m, "Copier les images"), Bool.False, CopyImages), action_button(tr(m, "Mettre à la corbeille"), Bool.False, Trash)]))] else []
+            display = if m.editing [Component.flex(1, Shadcn.textarea({ value: m.document, on_change: |v| Edit(v) }))]
+                else {
+                    var $i = (m.moment // 4) * 4
+                    var $tiles = []
+                    for moment in m.moments.drop_first($i).take_first(4) {
+                        chosen = $i == m.moment
+                        tile = Component.surface({ color: if chosen 0xffdfcfff else 0xe8eae4ff, radius: 8, padding: 10 }, Component.column(3, [
+                            Component.fixed(19, text(if moment.time == "" ($i+1).to_str() else moment.time, 12, if chosen accent else muted)),
+                            Component.fixed(22,text(if moment.file == "" tr(m,"Transcription") else moment.file,15,ink)),
+                        ]))
+                        $tiles = $tiles.append(Component.flex(1,Component.clickable(tile,Moment($i))))
+                        $i = $i + 1
+                    }
+                    timeline = Component.row(5, $tiles)
+                    shot = Component.surface({ color: 0xe7e9e2ff, radius: 14, padding: 14 },picture(if n.file == "" m.resources.concat("/StudioArtwork.jpg") else s.folder.concat("/").concat(n.file)))
+                    transcript = Component.surface({ color: 0xfffffcff, radius: 14, padding: 16 },Component.column(10,[
+                        Component.fixed(22,text(tr(m,"Transcription"),14,muted)),
+                        Component.flex(1,text(n.speech,17,ink)),
+                    ]))
+                    range = if m.moments.len() > 4 Component.row(5, [Component.fixed(32,chip("‹",0xe8eae4ff,ink,Moment(m.moment.minus_saturated(4)))),Component.fixed(32,chip("›",0xe8eae4ff,ink,Moment(U64.min(m.moment+4,m.moments.len()-1))))]) else Kit.space
+                    [
+                        Component.fixed(28,Component.row(8,[Component.flex(1,text(tr(m,"Annotations"),15,muted)),Component.fixed(72,range)])),
+                        Component.fixed(62,timeline),
+                        space(4),
+                        Component.flex(1,Component.row(12,[Component.flex(3,shot),Component.flex(2,transcript)])),
+                    ]
+                }
+            foot = Component.row(8, [Component.fixed(156, chip(tr(m,"Copier le texte"),ink,paper,CopyText)), Component.fixed(150, if s.video chip(tr(m, "Lire la vidéo"),0xe8eae4ff,ink,Play) else Kit.space), Component.flex(1, Kit.space)])
+            Component.column(10, [Component.fixed(20, text(display_date(s.title), 13, muted)), Component.fixed(42, header)].concat(tools).concat(display).append(Component.fixed(38, foot)))
+        }
+    }
+    main = Component.surface({ color: paper, radius: 0, padding: 30 }, Component.column(8, [Component.flex(1,content), Component.fixed(20,text(m.notice,13,muted))]))
+    Component.listen(Component.themed(Component.row(0, if m.rtl [Component.flex(1,main),Component.fixed(230,rail)] else [Component.fixed(230,rail),Component.flex(1,main)])), "refresh", |_| Sync)
 }
 main! = |args| {
 	home = Env.var_str!("HOME") ?? ""
 	root = Env.var_str!("BULLES_SESSIONS") ?? home.concat("/Bulles")
+	language = Env.var_str!("ROC_INTERFACE_LANGUAGE") ?? "fr"
+	exe = Env.exe_path!() ?? Path.utf8("")
+	table = Path.read_utf8!((exe.parent() ?? exe).join("Interface.tsv")) ?? ""
+	rows = table.split_on("\n")
+	header = (rows.get(0) ?? "").split_on("\t")
+	column = header.find_first_index(|v| v == language) ?? 1
+	var $strings = Dict.empty()
+	for row in rows.drop_first(1) {
+		cells = row.split_on("\t")
+		if cells.len() == 8 {
+			$strings = $strings.insert(cells.get(0) ?? "", cells.get(column) ?? "")
+		}
+	}
 	initial : Model
-	initial = { root, sessions: [], page: 0, selected: 0, document: "", saved: "", notice: "", request: Load }
+	initial = { home: Bool.True, resources: (exe.parent() ?? exe).to_str() ?? "", editing: Bool.False, more: Bool.False, moment: 0, moments: [], confirming: Bool.False, strings: $strings, rtl: language == "ar", root, sessions: [], page: 0, selected: 0, document: "", saved: "", notice: "", request: Load }
 	Component.run_with!(perform!(initial), view, update, args.contains("--inspect"), perform!)
 }

@@ -2,7 +2,8 @@
 import AVFoundation
 import BullesCore
 import Carbon.HIToolbox
-import SwiftUI
+import Combine
+import RocMetal
 
 // MARK: Shortcuts
 
@@ -19,22 +20,25 @@ enum ShortcutAction: String, CaseIterable {
     case annotate
     case panel
     case paste
+    case purgeMedia
 
     var id: UInt32 {
         switch self {
         case .record: return 1
         case .annotate: return 2
         case .panel: return 3
+        case .purgeMedia: return 5
         case .paste: return 4
         }
     }
 
     var title: String {
         switch self {
-        case .record: return "Démarrer / arrêter l'enregistrement"
-        case .annotate: return "Annoter un élément"
-        case .panel: return "Masquer / afficher le panneau"
-        case .paste: return "Coller le dernier : texte puis images"
+        case .record: return InterfaceLanguage.text("Démarrer / arrêter l'enregistrement")
+        case .annotate: return InterfaceLanguage.text("Annoter un élément")
+        case .panel: return InterfaceLanguage.text("Masquer / afficher le panneau")
+        case .purgeMedia: return InterfaceLanguage.text("Mettre tous les audios et captures à la corbeille")
+        case .paste: return InterfaceLanguage.text("Coller le dernier : texte puis images")
         }
     }
 
@@ -43,6 +47,7 @@ enum ShortcutAction: String, CaseIterable {
         case .record: return Shortcut(keyCode: kVK_ANSI_R, modifiers: controlKey | optionKey, display: "⌃⌥R")
         case .annotate: return Shortcut(keyCode: kVK_ANSI_B, modifiers: controlKey | optionKey, display: "⌃⌥B")
         case .panel: return Shortcut(keyCode: kVK_ANSI_H, modifiers: controlKey | optionKey, display: "⌃⌥H")
+        case .purgeMedia: return Shortcut(keyCode: kVK_Delete, modifiers: controlKey | optionKey | shiftKey, display: "⌃⌥⇧⌫")
         case .paste: return Shortcut(keyCode: kVK_ANSI_V, modifiers: controlKey | optionKey, display: "⌃⌥V")
         }
     }
@@ -231,186 +236,92 @@ final class SettingsModel: ObservableObject {
 
 // MARK: Window
 
-struct SettingsView: View {
-    @ObservedObject var model: SettingsModel
-    @AppStorage("speechProvider") private var providerID = SpeechSelection.provider.rawValue
-    @AppStorage("jevEnabled") private var jevEnabled = false
-    @State private var jevKey = ""
-    @State private var jevStatus = ""
-    @AppStorage("zoom") private var zoom = 2.0
-    @AppStorage("language") private var language = "auto"
-    @AppStorage("pasteImagesToo") private var pasteImagesToo = true
-    @AppStorage("audioRetention") private var audioRetention = AudioRetention.fallback.rawValue
-
-    var body: some View {
-        ScrollView { settingsContent }.frame(width: 560, height: min(710, (NSScreen.main?.visibleFrame.height ?? 760) - 60))
-    }
-
-    private var settingsContent: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            GroupBox("Autorisations macOS") {
-                VStack(alignment: .leading, spacing: 10) {
-                    permission("Accessibilité", "Voir l'élément sous la souris et prendre le clic d'annotation.",
-                               model.accessibility) { model.requestAccessibility() }
-                    permission("Enregistrement de l'écran", "Prendre la capture zoomée autour de la souris.",
-                               model.screen) { model.requestScreen() }
-                    permission("Micro", "Enregistrer ta voix.", model.microphone) { model.requestMicrophone() }
-                    Divider()
-                    HStack {
-                        Text("Une autorisation activée mais encore rouge ici ? Relance Bulles.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Relancer Bulles") { model.relaunch() }
-                    }
-                }
-                .padding(6)
-            }
-
-            GroupBox("Raccourcis") {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(ShortcutAction.allCases, id: \.self) { action in
-                        HStack {
-                            Text(action.title)
-                            Spacer()
-                            Button {
-                                model.toggleRecording(action)
-                            } label: {
-                                Text(model.recordingAction == action ? "Tape le raccourci…" : (model.shortcuts[action]?.display ?? ""))
-                                    .frame(minWidth: 130)
-                            }
-                            Button("Par défaut") { model.reset(action) }
-                        }
-                    }
-                    if let message = model.message {
-                        Text(message).font(.caption).foregroundStyle(.red)
-                    } else {
-                        Text("Clique sur un raccourci puis tape la nouvelle combinaison. Esc annule.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(6)
-            }
-
-            GroupBox("Capture et transcription") {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("Zoom de la capture")
-                        Slider(value: $zoom, in: 1...4, step: 0.5)
-                        Text("× " + String(format: "%.1f", zoom)).monospacedDigit().frame(width: 44, alignment: .trailing)
-                    }
-                    Picker("Transcription", selection: $providerID) {
-                        ForEach(SpeechProvider.allCases, id: \.rawValue) { Text($0.name).tag($0.rawValue) }
-                    }
-                    if let provider = SpeechProvider(rawValue: providerID) {
-                        ProviderSettings(provider: provider).id(provider)
-                    }
-                    Toggle("Vérifier les captures avec Jev", isOn: $jevEnabled)
-                    if jevEnabled {
-                        Text("À l’arrêt, Bulles envoie à TypeSafe chaque remarque annotée et jusqu’à deux captures proches.")
-                            .font(.caption).fixedSize(horizontal: false, vertical: true)
-                        HStack {
-                            SecureField("Clé TypeSafe", text: $jevKey)
-                            Button("Enregistrer la clé") {
-                                if KeyStore.saveJev(jevKey) {
-                                    jevKey = ""
-                                    jevStatus = "Clé enregistrée."
-                                } else { jevStatus = "Échec de l’enregistrement." }
-                            }.disabled(jevKey.isEmpty)
-                            Link("Console TypeSafe", destination: URL(string: "https://console.typesafe.ai/keys")!)
-                        }
-                        if !jevStatus.isEmpty { Text(jevStatus).font(.caption) }
-                    }
-                    Picker("Langue parlée", selection: $language) {
-                        Text("Détection automatique").tag("auto")
-                        Text("Français").tag("fr")
-                        Text("Anglais").tag("en")
-                    }
-                    Toggle("Avec ⌘V, coller les images juste après le texte", isOn: $pasteImagesToo)
-                    Text("Les apps de discussion ne prennent pas texte et images d'un seul collage : Bulles enchaîne les deux. Sans effet dans un terminal.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Picker("Audio des enregistrements", selection: $audioRetention) {
-                        ForEach(AudioRetention.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
-                    }
-                    // The choice applies at once, also to the recordings already made.
-                    .onChange(of: audioRetention) { _, _ in SessionStore.cleanAudio() }
-                    Text("Le texte et les captures restent ; seul le son est supprimé.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(6)
-            }
-        }
-        .padding(20)
-        .frame(width: 540)
-    }
-
-    private func permission(_ title: String, _ detail: String, _ granted: Bool, request: @escaping () -> Void) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: granted ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(granted ? Color.green : Color.red)
-                .font(.title3)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            if granted {
-                Text("Autorisé").foregroundStyle(.secondary)
-            } else {
-                Button("Autoriser…", action: request)
-            }
-        }
-    }
-}
-
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     let model = SettingsModel()
     private var window: NSWindow?
-
+    private var timer: Timer?
+    private var previous = [String]()
+    private let prefs = UserDefaults.standard
     func show() {
         if window == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: model)))
-            window.title = "Réglages de Bulles"
-            window.styleMask = [.titled, .closable]
-            window.isReleasedWhenClosed = false
-            window.delegate = self
-            window.center()
-            self.window = window
+            guard let resources = Bundle.main.resourceURL,
+                  let view = try? RocSurface(resources: resources, engineName: "panel", onAction: { [weak self] in self?.handle($0) }) else { return }
+            let w = NSWindow(contentRect: CGRect(x: 0,y: 0,width: 690,height: 720), styleMask: [.titled,.closable,.resizable], backing: .buffered, defer: false)
+            w.contentMinSize = CGSize(width: 620,height: 610)
+            w.title = InterfaceLanguage.text("Réglages de Bulles")
+            w.contentView = view
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.center()
+            window = w
         }
-        model.refresh()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+        refresh()
+        if timer == nil { timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.refresh() } }
     }
-
-    func windowDidResignKey(_ notification: Notification) {
-        model.endRecording()
+    func windowDidResignKey(_ notification: Notification) { model.endRecording() }
+    func windowWillClose(_ notification: Notification) { timer?.invalidate(); timer = nil }
+    private func refresh() {
+        let t = InterfaceLanguage.text
+        let provider = SpeechSelection.provider
+        let language = prefs.string(forKey: "language") ?? "auto"
+        let zoom = prefs.object(forKey: "zoom") as? Double ?? 2
+        let jev = prefs.bool(forKey: "jevEnabled")
+        var fields = ["settings", provider.name, prefs.string(forKey: "speechModel." + provider.rawValue) ?? provider.defaultModel,
+                      language == "auto" ? t("Détection automatique") : language,
+                      InterfaceLanguage.choices.first { $0.0 == InterfaceLanguage.preferences.string(forKey:"language") }?.1 ?? t("Langue du système"),
+                      "× \(zoom)", t(SessionStore.audioRetention.title), t(SessionStore.imageRetention.title),
+                      (prefs.object(forKey:"pasteImagesToo") as? Bool ?? true) ? "●" : "○", jev ? "●" : "○", jev ? "on" : "",
+                      model.message ?? "", ""]
+        fields += [model.accessibility, model.screen, model.microphone].map { t($0 ? "Autorisé" : "Autoriser…") }
+        for action in ShortcutAction.allCases { fields += [action.title, model.recordingAction == action ? t("Tape le raccourci…") : action.shortcut.display] }
+        guard fields != previous else { return }
+        previous = fields
+        (window?.contentView as? RocSurface)?.update(fields)
     }
-}
-
-private struct ProviderSettings: View {
-    let provider: SpeechProvider
-    @AppStorage private var model: String
-    @State private var key = ""
-    @State private var status = ""
-    init(provider: SpeechProvider) {
-        self.provider = provider
-        _model = AppStorage(wrappedValue: provider.defaultModel, "speechModel." + provider.rawValue)
-    }
-    var body: some View {
-        if !provider.defaultModel.isEmpty { TextField("Modèle", text: $model, prompt: Text(provider.defaultModel)) }
-        HStack {
-            SecureField("Clé " + provider.name, text: $key)
-            Button("Enregistrer") {
-                if KeyStore.save(key, for: provider) {
-                    key = ""
-                    status = "Clé enregistrée dans le trousseau."
-                } else { status = "Échec de l’enregistrement." }
-            }.disabled(key.isEmpty)
+    private func handle(_ cmd: String) {
+        let provider = SpeechSelection.provider
+        if cmd.hasPrefix("select ") {
+            let parts = cmd.split(separator: " ").map(String.init)
+            guard parts.count == 3 else { return }
+            let value = parts[2]
+            switch parts[1] {
+            case "provider" where SpeechProvider(rawValue: value) != nil: prefs.set(value, forKey: "speechProvider")
+            case "speech" where ["auto","fr","en","es","de","pt","zh","hi","ar"].contains(value): prefs.set(value,forKey:"language")
+            case "language" where value == "system" || InterfaceLanguage.choices.contains(where: { $0.0 == value }):
+                InterfaceLanguage.preferences.set(value,forKey:"language")
+                model.message = InterfaceLanguage.text("Relance Bulles Studio pour appliquer la langue.")
+            case "zoom":
+                if let zoom = Double(value), (1...4).contains(zoom) { prefs.set(zoom,forKey:"zoom") }
+            case "audio", "images":
+                guard let rule = AudioRetention(rawValue: value), parts[1] == "audio" || rule != .none else { return }
+                prefs.set(value, forKey: parts[1] == "audio" ? "audioRetention" : "imageRetention")
+                SessionStore.scheduleCleanup()
+            default: return
+            }
+            refresh()
+            return
         }
-        if !status.isEmpty { Text(status).font(.caption) }
+        switch cmd {
+        case "jev": prefs.set(!prefs.bool(forKey:"jevEnabled"),forKey:"jevEnabled")
+        case "paste-images": prefs.set(!(prefs.object(forKey:"pasteImagesToo") as? Bool ?? true),forKey:"pasteImagesToo")
+        case "provider-key", "jev-key":
+            guard let key = NSPasteboard.general.string(forType:.string)?.trimmingCharacters(in:.whitespacesAndNewlines), !key.isEmpty else { return }
+            let ok = cmd == "jev-key" ? KeyStore.saveJev(key) : KeyStore.save(key, for:provider)
+            model.message = InterfaceLanguage.text(ok ? "Clé enregistrée dans le trousseau." : "Échec de l’enregistrement.")
+        case "accessibility": model.requestAccessibility()
+        case "screen": model.requestScreen()
+        case "mic": model.requestMicrophone()
+        case "relaunch": model.relaunch()
+        default:
+            let parts = cmd.split(separator:" ",maxSplits:1)
+            if parts.first == "model", parts.count == 2 { prefs.set(String(parts[1]),forKey:"speechModel." + provider.rawValue) }
+            if parts.count == 2, let a = ShortcutAction(rawValue:String(parts[1])) {
+                if parts[0] == "shortcut" { model.toggleRecording(a) }
+                if parts[0] == "reset" { model.reset(a) }
+            }
+        }
+        refresh()
     }
 }

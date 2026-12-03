@@ -45,8 +45,8 @@ final class JevTests: XCTestCase {
         XCTAssertEqual(reviewed[0].screenshot, "01.png")
         XCTAssertEqual(reviewed[0].visualReview?.targetIndex, 2)
         var recording = Session(startedAt: Date(), durationMs: 100, annotations: reviewed)
-        XCTAssertTrue(ClipboardExporter.render(recording).text.contains("Question · 02.png — Où est le stylo ?"))
+        XCTAssertTrue(ClipboardExporter.render(recording).text == "[02.png]\nOù est le stylo ?")
         recording.annotations[0].visualReview = VisualReview(intent: "Question", targetIndex: nil)
-        XCTAssertTrue(ClipboardExporter.render(recording).text.contains("Question · Capture incertaine — Où est le stylo ?"))
+        XCTAssertTrue(ClipboardExporter.render(recording).text == "Où est le stylo ?")
     }
 }

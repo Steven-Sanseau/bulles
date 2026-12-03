@@ -1,0 +1,35 @@
+## Bulles · charcoal, warm porcelain and coral, in straight RGBA. Alpha is preserved until compositing.
+Theme := [].{
+	background : U32
+	background = 0x181719ff
+	surface : U32
+	surface = 0x211f22ff
+	raised : U32
+	raised = 0x302c30ff
+	sunk : U32
+	sunk = 0x181719ff
+	side : U32
+	side = 0x151316e8
+	hover : U32
+	hover = 0xffc7b616
+	press : U32
+	press = 0xffc7b62a
+	line : U32
+	line = 0x40393dff
+	text : U32
+	text = 0xfaf5f2ff
+	muted : U32
+	muted = 0xbbb0b2ff
+	ring : U32
+	ring = 0xeaa48fff
+	brand : U32
+	brand = 0xff896dff
+	danger : U32
+	danger = 0xff715fff
+	warning : U32
+	warning = 0xf6c07aff
+	info : U32
+	info = 0xaecbdaff
+	selection : U32
+	selection = 0xcc77684d
+}

@@ -20,11 +20,12 @@ enum Paster {
     /// Pastes the text, then the images.
     static func paste(_ clip: Pipeline.Clip) {
         // The shortcut that started this may still be held down: ⌘V sent now would be read with those keys.
+        guard !clip.text.isEmpty || !clip.images.isEmpty else { return }
         waitForModifiersReleased(until: Date().addingTimeInterval(3)) {
             Pipeline.copy(clip, .text)
             after(0.1) {
                 sendPaste()
-                if !clip.images.isEmpty { pasteImages(of: clip) {} }
+                if !clip.text.isEmpty, !clip.images.isEmpty { pasteImages(of: clip) {} }
             }
         }
     }
@@ -105,7 +106,7 @@ final class PasteFollowUp {
 
     /// Call just after the text of `clip` went on the clipboard.
     func arm(_ clip: Pipeline.Clip) {
-        guard Self.isEnabled, !clip.images.isEmpty, AXIsProcessTrusted() else {
+        guard Self.isEnabled, !clip.text.isEmpty, !clip.images.isEmpty, AXIsProcessTrusted() else {
             disarm()
             return
         }

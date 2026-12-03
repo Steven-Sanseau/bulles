@@ -1,7 +1,6 @@
 import AppKit
 import AVFoundation
 import BullesCore
-import SwiftUI
 
 // Command-line checks, used to test the pieces without the menu bar app:
 //   Bulles --transcribe <audio> [click time in ms]...   transcribe and print the bubbles
@@ -176,6 +175,17 @@ if let command = arguments.first, command.hasPrefix("--") {
                     }
                 }
                 try await Task.sleep(nanoseconds: 60_000_000_000)
+            case "--session-action":
+                guard arguments.count == 3 else { finish(2, "invalid arguments") }
+                let folder = URL(fileURLWithPath: arguments[2]).standardizedFileURL
+                let root = ProcessInfo.processInfo.environment["BULLES_SESSIONS"].map { URL(fileURLWithPath: $0) } ?? SessionStore.root
+                guard folder.resolvingSymlinksInPath().deletingLastPathComponent().path == root.resolvingSymlinksInPath().path,
+                      let session = SessionStore.load(folder) else { finish(2, "invalid session") }
+                switch arguments[1] {
+                case "trash": try FileManager.default.trashItem(at: folder, resultingItemURL: nil)
+                case "text", "images": Pipeline.copy(Pipeline.clip(of: session, in: folder), arguments[1] == "text" ? .text : .images)
+                default: finish(2, "invalid action")
+                }
             case "--copy-check":
                 // Copies a finished session to a private clipboard, as the app does, and lists what it holds.
                 guard arguments.count >= 2 else { finish(2, "usage: --copy-check <session folder>") }
@@ -241,23 +251,7 @@ if let command = arguments.first, command.hasPrefix("--") {
                 }
                 print("saved")
             case "--sessions-window":
-                // Shows the recordings window for a few seconds, to check its look.
-                await MainActor.run {
-                    NSApplication.shared.setActivationPolicy(.accessory)
-                    let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Bulles")
-                    let sessions = SessionsWindowController(root: root)
-                    sessions.show(selecting: arguments.count >= 2 ? root.appendingPathComponent(arguments[1]) : nil)
-                    var ticks = 0
-                    Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
-                        ticks += 1
-                        let frame = sessions.frame
-                        let mainHeight = NSScreen.screens.first?.frame.height ?? 0
-                        print("FRAME \(Int(frame.minX)),\(Int(mainHeight - frame.maxY)),\(Int(frame.width)),\(Int(frame.height))")
-                        fflush(stdout)
-                        if ticks == 12 { finish(0) }
-                    }
-                }
-                try await Task.sleep(nanoseconds: 60_000_000_000)
+                await MainActor.run { StudioWindow.show() }
             case "--pen-check":
                 guard arguments.count == 2 else { finish(2, "usage: --pen-check <output directory>") }
                 let folder = URL(fileURLWithPath: arguments[1])
@@ -343,6 +337,33 @@ if let command = arguments.first, command.hasPrefix("--") {
                 print("before \(before) | after \(model.entries.map(\.id)) | selected \(model.selection ?? "-") | on disk \(onDisk) | in trash \(trashed.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)")
                 if let trashed { try FileManager.default.removeItem(at: trashed) }
                 try FileManager.default.removeItem(at: root)
+            case "--media-check":
+                let fm = FileManager.default
+                let root = fm.temporaryDirectory.appendingPathComponent("bulles-retention-" + UUID().uuidString)
+                defer { try? fm.removeItem(at: root) }
+                let now = Date()
+                for (name, age) in [("recent", 1), ("old", 9)] {
+                    let folder = root.appendingPathComponent(name)
+                    try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+                    let note = Annotation(index: 1, timeMs: 0, screenshot: "01.png", text: "Dictée.")
+                    let session = Session(startedAt: now.addingTimeInterval(Double(-age) * 86400), durationMs: 1000, annotations: [note])
+                    for file in ["01.png","audio.wav","ecran.mov","spec.md","keep.png"] {
+                        try Data("fixture".utf8).write(to: folder.appendingPathComponent(file))
+                    }
+                    _ = try Pipeline.write(session, to: folder)
+                }
+                guard SessionStore.cleanImages(in: root, retention: .week, now: now) == 1,
+                      fm.fileExists(atPath: root.appendingPathComponent("recent/01.png").path) else { finish(1,"incorrect image expiry") }
+                SessionStore.purgeMedia(in: root)
+                for name in ["old","recent"] {
+                    let folder = root.appendingPathComponent(name)
+                    guard let session = SessionStore.load(folder),
+                          Pipeline.clip(of: session, in: folder).text == "Dictée.",
+                          ["ecran.mov","spec.md","session.md","keep.png"].allSatisfy({ fm.fileExists(atPath: folder.appendingPathComponent($0).path) }),
+                          ["audio.wav","01.png"].allSatisfy({ !fm.fileExists(atPath: folder.appendingPathComponent($0).path) })
+                    else { finish(1,"incorrect purge") }
+                }
+                print("Image expiry and explicit purge verified in two temporary sessions.")
             case "--audio-check":
                 // Applies each audio retention rule to made-up recordings in a temporary folder.
                 let root = FileManager.default.temporaryDirectory.appendingPathComponent("bulles-audio-check-\(UUID().uuidString)")
