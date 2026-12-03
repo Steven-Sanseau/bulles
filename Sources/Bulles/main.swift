@@ -110,6 +110,7 @@ if let command = arguments.first, command.hasPrefix("--") {
                     let hud = HUDController()
                     hud.model.reset()
                     hud.model.expanded = arguments.contains("expanded")
+                    hud.model.penAvailable = arguments.contains("pen")
                     hud.model.live = .live
                     hud.model.annotateShortcut = "⌃⌥B"
                     hud.model.recordShortcut = "⌃⌥R"

@@ -182,6 +182,8 @@ struct HUDView: View {
                     }
                     if model.penAvailable {
                         Button { model.onAnnotate() } label: { Label(model.inspecting ? "Fin" : "Stylo", systemImage: "pencil.tip") }
+                            .labelStyle(.titleAndIcon)
+                            .fixedSize()
                             .buttonStyle(PillButtonStyle(prominent: model.inspecting))
                     } else { iconButton("scope", "Annoter un élément") { model.onAnnotate() } }
                     iconButton("stop.fill", "Arrêter et copier (\(model.recordShortcut))", prominent: true) { model.onStop() }

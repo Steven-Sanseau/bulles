@@ -43,22 +43,22 @@ enum Pipeline {
         encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
         try encoder.encode(session).write(to: folder.appendingPathComponent("session.json"))
-        try markdown(session, in: folder, portable: true)
+        try markdown(session, in: folder)
             .write(to: folder.appendingPathComponent("session.md"), atomically: true, encoding: .utf8)
-        return markdown(session, in: folder, portable: false)
+        return clip(of: session, in: folder).text
     }
 
-    private static func markdown(_ session: Session, in folder: URL, portable: Bool) -> String {
-        let body = MarkdownExporter.render(session, folder: portable ? nil : folder)
+    private static func markdown(_ session: Session, in folder: URL) -> String {
+        let body = MarkdownExporter.render(session, folder: nil)
         let movie = folder.appendingPathComponent("ecran.mov")
         guard FileManager.default.fileExists(atPath: movie.path) else { return body }
-        let link = portable ? "ecran.mov" : movie.absoluteString
+        let link = "ecran.mov"
         return "[Lire la vidéo](\(link))\n\n" + body
     }
 
     /// What a session puts on the clipboard.
     struct Clip {
-        /// Markdown, with the absolute path of each screenshot.
+        /// Compact transcript referring to each attached image by filename.
         let text: String
         /// The same text formatted, for apps with rich text.
         let html: String?
@@ -72,8 +72,8 @@ enum Pipeline {
 
     static func clip(of session: Session, in folder: URL) -> Clip {
         let movie = folder.appendingPathComponent("ecran.mov")
-        let link = FileManager.default.fileExists(atPath: movie.path) ? "<p><a href=\"\(movie.absoluteString)\">Lire la vidéo</a></p>" : ""
-        return Clip(text: markdown(session, in: folder, portable: false), html: HTMLExporter.render(session) + link,
+        let export = ClipboardExporter.render(session, movie: FileManager.default.fileExists(atPath: movie.path) ? movie : nil)
+        return Clip(text: export.text, html: export.html,
              images: session.annotations.compactMap(\.screenshot).map { folder.appendingPathComponent($0) })
     }
 
