@@ -2,6 +2,7 @@ app [main!] { pf: platform "https://github.com/roc-lang/basic-cli/releases/downl
 import pf.Stdin
 import pf.Stdout
 import Ui
+import Theme
 
 point = |word| {
     pair = word.split_on(",")
@@ -44,14 +45,14 @@ main! = |_args| {
             drawing = fields.get(0) == Ok("pen")
             var $mesh = []
             for sub in path.split_on("|") {
-                if drawing { $mesh = $mesh.concat(stroke(sub, 2.5, 0xffefefff)) }
-                $mesh = $mesh.concat(stroke(sub, if drawing 1.7 else 1.25, 0xff413cff))
+                if drawing { $mesh = $mesh.concat(stroke(sub, 2.5, Theme.display_lit)) }
+                $mesh = $mesh.concat(stroke(sub, if drawing 1.7 else 1.25, Theme.ring))
             }
             label = fields.get(2) ?? ""
             if label != "" {
                 anchor = point(fields.get(3) ?? "")
                 box = Ui.box(anchor.x, anchor.y, Ui.measure(label, 13) + 12, 22)
-                $mesh = $mesh.append(Ui.panel(box, 6, 0x292328ee)).append(Ui.text(Ui.box(box.x+6,box.y+2,box.w-6,20),13,0xfff5f1ff,label))
+                $mesh = $mesh.append(Ui.panel(box, 6, Theme.display)).append(Ui.text(Ui.box(box.x+6,box.y+2,box.w-6,20),13,Theme.display_lit,label))
             }
             $items = $mesh
         }

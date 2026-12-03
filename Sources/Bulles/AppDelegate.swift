@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private final class CaptureNotes { var items: [Annotation] = [] }
     private var notes = CaptureNotes()
     private var pending: [Task<Void, Never>] = []
-    private var refreshScheduled = false
+    private var recentFolders: Set<String> = []
     private var finishingCount = 0
     private var processing: Bool { finishingCount > 0 }
     private var clock: Timer?
@@ -362,7 +362,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     try Pipeline.persist(finished, to: dir)
                     return Pipeline.clip(of: finished, in: dir)
                 }.value
-                self.notifyStudio()
+                self.notifyStudio(of: dir.lastPathComponent)
                 SessionStore.scheduleCleanup()
                 guard self.panelGeneration == generation else { return }
                 for annotation in session.annotations where self.hud.model.bubbles.indices.contains(annotation.index - 1) {
@@ -404,12 +404,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func notifyStudio() {
-        guard !refreshScheduled else { return }
-        refreshScheduled = true
+    private func notifyStudio(of folder: String) {
+        let scheduled = !recentFolders.isEmpty
+        recentFolders.insert(folder)
+        guard !scheduled else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            self.refreshScheduled = false
-            DistributedNotificationCenter.default().postNotificationName(Notification.Name("app.bulles.Studio.refresh"), object: nil, userInfo: nil, deliverImmediately: true)
+            let folders = self.recentFolders.sorted().joined(separator: ",")
+            self.recentFolders.removeAll(keepingCapacity: true)
+            DistributedNotificationCenter.default().postNotificationName(Notification.Name("app.bulles.Studio.refresh"), object: folders, userInfo: nil, deliverImmediately: true)
         }
     }
 

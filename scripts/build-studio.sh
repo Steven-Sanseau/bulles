@@ -7,6 +7,8 @@ ROC_UI_MATERIAL=sidebar "$kit/build-app" "$root/Studio/Main.roc" "$studio" app.b
 "$root/scripts/build-app.sh"
 ditto "$root/build/Bulles.app" "$studio/Contents/Resources/Bulles.app"
 cp "$root/Resources/Interface.tsv" "$studio/Contents/Resources/"
+ditto "$root/Resources/Fonts" "$studio/Contents/Resources/Fonts"
+plutil -insert RocTextFont -string Fonts/Geist.ttf "$studio/Contents/Info.plist"
 plutil -insert RocInterfacePreferences -string app.bulles.interface "$studio/Contents/Info.plist"
 cp "$root/Resources/StudioArtwork.jpg" "$root/Resources/AppIcon.icns" "$studio/Contents/Resources/"
 plutil -insert RocSettingsShortcut -bool YES "$studio/Contents/Info.plist"

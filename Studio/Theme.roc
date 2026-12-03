@@ -1,35 +1,49 @@
-## Bulles · charcoal, warm porcelain and coral, in straight RGBA. Alpha is preserved until compositing.
+## Warm neutral surfaces and an orange signal, in straight RGBA.
 Theme := [].{
 	background : U32
-	background = 0x181719ff
+	background = 0xf6f6f4ff
 	surface : U32
-	surface = 0x211f22ff
+	surface = 0xf1f1eeff
 	raised : U32
-	raised = 0x302c30ff
+	raised = 0xffffffff
 	sunk : U32
-	sunk = 0x181719ff
+	sunk = 0xe4e4e0ff
 	side : U32
-	side = 0x151316e8
+	side = 0xe8e8e4ff
 	hover : U32
-	hover = 0xffc7b616
+	hover = 0x1818170f
 	press : U32
-	press = 0xffc7b62a
+	press = 0x18181717
 	line : U32
-	line = 0x40393dff
+	line = 0xe0e0deff
+	edge : U32
+	edge = 0xc8c8c3ff
 	text : U32
-	text = 0xfaf5f2ff
+	text = 0x181817ff
 	muted : U32
-	muted = 0xbbb0b2ff
+	muted = 0x6f6f6aff
 	ring : U32
-	ring = 0xeaa48fff
+	ring = 0xf4511eff
 	brand : U32
-	brand = 0xff896dff
+	brand = 0xd8400bff
 	danger : U32
-	danger = 0xff715fff
+	danger = 0xb43520ff
 	warning : U32
-	warning = 0xf6c07aff
+	warning = 0x8d580aff
 	info : U32
-	info = 0xaecbdaff
+	info = 0x345f72ff
 	selection : U32
-	selection = 0xcc77684d
+	selection = 0xf8e3d9ff
+	hud_live : U32
+	hud_live = 0xf6f6f4cf
+	hud_idle : U32
+	hud_idle = 0xf6f6f4f5
+	hud_edge : U32
+	hud_edge = 0xc8c8c380
+	display : U32
+	display = 0x181817ff
+	display_lit : U32
+	display_lit = 0xffffffff
+	display_unlit : U32
+	display_unlit = 0x313130ff
 }

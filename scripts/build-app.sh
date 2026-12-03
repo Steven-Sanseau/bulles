@@ -20,6 +20,8 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 /bin/cp -f "$root/Resources/Info.plist" "$app/Contents/Info.plist"
 
 "$root/scripts/build-surfaces.sh" "$app/Contents/Resources"
+ditto "$root/Resources/Fonts" "$app/Contents/Resources/Fonts"
+plutil -insert RocTextFont -string Fonts/Geist.ttf "$app/Contents/Info.plist"
 plutil -insert RocWindowMaterial -string sidebar "$app/Contents/Info.plist"
 plutil -insert RocInterfacePreferences -string app.bulles.interface "$app/Contents/Info.plist"
 identity="${BULLES_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')}"

@@ -15,7 +15,6 @@ Model : { mask_path : Str, last_height : F32, fields : List(Str), strings : Dict
 Action : [Language(Str), EditKey, State(Str), Send(Str), Pick(Str), Page(U64), Draft(Str), Secret(Str), SaveSecret, SaveModel]
 tr = |m, s| m.strings.get(s) ?? s
 at = |m, n| m.fields.get(n) ?? ""
-button = |s, primary, cmd| Shadcn.button({ label: s, primary, on_press: Send(cmd) })
 choices = |key| match key {
     "provider" => [("openai","OpenAI"),("mistral","Mistral"),("grok","Grok"),("elevenlabs","ElevenLabs"),("gradium","Gradium"),("assemblyai","AssemblyAI")]
     "language" => [("system","Langue du système"),("fr","Français"),("en","English"),("es","Español"),("de","Deutsch"),("pt","Português"),("zh-Hans","简体中文"),("hi","हिन्दी"),("ar","العربية")]
@@ -28,13 +27,14 @@ choices = |key| match key {
     _ => []
 }
 copy = |s,size,color| Shadcn.typography({text:s,size,color})
+page_title = |s| Shadcn.weighted_text({ value: s, size: 24, color: Theme.text, weight: 500, tracking: -0.022 })
 aligned = |s,size,color,center| {
     text = copy(s,size,color)
     Component.column(0,[Component.flex(1,Kit.space),Component.fixed(size*1.45,if center Component.center(Ui.measure(s,size)+2,text) else text),Component.flex(1,Kit.space)])
 }
 shell = |edge,fill,radius,padding,child| Component.surface({color:edge,radius,padding:1},Component.surface({color:fill,radius:radius-1,padding},child))
 cap = |s,msg| Shadcn.keycap({label:s,state:Command,on_press:msg})
-setting = |m,label,control| Component.row(12,[Component.fixed(164,aligned(tr(m,label),14,0x292926ff,Bool.False)),Component.flex(1,control)])
+setting = |m,label,control| Component.row(12,[Component.fixed(164,aligned(tr(m,label),14,Theme.text,Bool.False)),Component.flex(1,control)])
 pref = |m,label,index,key| {
     options = choices(key)
     current = at(m,index)
@@ -45,28 +45,28 @@ pref = |m,label,index,key| {
     title = match selected { Ok((_,name)) => tr(m,name)
         Err(_) => current }
     toggle = Pick(if m.picker == key "" else key)
-    trigger = Component.menu_anchor(Component.clickable(shell(0xc9c8c0ff,0xfffffdff,7,7,Component.row(4,[
-        Component.flex(1,aligned(title,13,0x262623ff,Bool.False)),Component.fixed(16,aligned("⌄",14,0x575751ff,Bool.True))])),toggle))
+    trigger = Component.menu_anchor(Component.clickable(shell(Theme.edge,Theme.raised,7,7,Component.row(4,[
+        Component.flex(1,aligned(title,13,Theme.text,Bool.False)),Component.fixed(16,aligned("⌄",14,Theme.muted,Bool.True))])),toggle))
     items = options.map(|pair| {
         (id,name) = pair
         chosen = matches(id,name)
-        cell = Component.surface({color:if chosen 0xffe6daff else 0xfffffdff,radius:5,padding:6},Component.row(4,[
-            Component.fixed(16,aligned(if chosen "✓" else "",13,0xb33912ff,Bool.True)),Component.flex(1,aligned(tr(m,name),13,0x292926ff,Bool.False))]))
+        cell = Component.surface({color:if chosen Theme.selection else Theme.raised,radius:5,padding:6},Component.row(4,[
+            Component.fixed(16,aligned(if chosen "✓" else "",13,Theme.brand,Bool.True)),Component.flex(1,aligned(tr(m,name),13,Theme.text,Bool.False))]))
         Component.fixed(32,Component.keyed(Component.clickable(cell,Send("select ".concat(key).concat(" ").concat(id))),id))
     })
-    menu = shell(0xbcbab1ff,0xfffffdff,9,4,Component.column(0,items))
+    menu = shell(Theme.edge,Theme.raised,9,4,Component.column(0,items))
     selector = if m.picker == key Component.popup(trigger,menu,254,10+32*items.len().to_f32(),toggle) else trigger
     setting(m,label,Component.row(6,[Component.flex(1,selector),Component.fixed(98,Kit.space)]))
 }
 group = |title,rows| group_sized(title,rows.map(|row| (38.F32,row)))
 group_sized : Str, List((F32,Component(Action))) -> (View.Track,Component(Action))
 group_sized = |title,rows| {
-    tracks = [Component.fixed(24,copy(title,17,0x222220ff))]
-    rule = Component.surface({color:0xddddd6ff,radius:0,padding:0},Kit.space)
+    tracks = [Component.fixed(24,copy(title,17,Theme.text))]
+    rule = Component.surface({color:Theme.line,radius:0,padding:0},Kit.space)
     fields = rows.fold(tracks,|acc,pair| { (height,row) = pair
         acc.append(Component.fixed(1,rule)).append(Component.fixed(height,row)) })
     Component.fixed(30+24+rows.fold(0.F32,|h,pair| { (height,_) = pair
-        h+height+11 }),shell(0xd2d1c9ff,0xfafaf7ff,12,12,Component.column(5,fields)))
+        h+height+11 }),shell(Theme.edge,Theme.surface,12,12,Component.column(5,fields)))
 }
 hud : Model -> Component(Action)
 hud = |m| {
@@ -89,20 +89,20 @@ hud = |m| {
             height = F32.max(2, F32.min(15, F32.from_str(v) ?? 2))
             Component.flex(1, Component.column(0, [
                 Component.fixed((16-height)/2, Kit.space),
-                Component.fixed(height, Component.surface({ color: Theme.brand, radius: 2, padding: 0 }, Kit.space)),
+                Component.fixed(height, Component.surface({ color: if running Theme.ring else Theme.muted, radius: 2, padding: 0 }, Kit.space)),
             ]))
         })
         header = Component.row(8, [Component.fixed(if at(m,2).to_utf8().len() > 5 96 else 72, Readout.timer(at(m, 2))),
-            Component.flex(1, aligned(tr(m,at(m,3)),13,0x272724ff,Bool.False)), Component.fixed(68, Component.row(2, levels))])
+            Component.flex(1, aligned(tr(m,at(m,3)),13,Theme.text,Bool.False)), Component.fixed(68, Component.row(2, levels))])
         speech = if at(m,4).trim() == "" [] else Ui.lines(at(m, 4), 385, 14)
         count = if expanded 4 else 2
-        visible = speech.drop_first(speech.len().minus_saturated(count)).map(|s| Component.fixed(19,copy(s,14,0x222220ff)))
+        visible = speech.drop_first(speech.len().minus_saturated(count)).map(|s| Component.fixed(19,copy(s,14,Theme.text)))
         preview_count = U64.min(3,U64.from_str(at(m,9)) ?? 0)
         photos = m.fields.drop_first(10).take_first(preview_count)
         thumbnails = if photos.is_empty() [] else [Component.fixed(52,Component.row(6,photos.map(|path| Component.fixed(86,Component.plain(View.picture(path)))).append(Component.flex(1,Kit.space))))]
-        more = if expanded m.fields.drop_first(10+preview_count).map(|s| Component.fixed(32,copy(s,12,0x55554fff))) else []
-        line = Component.surface({color:0xcecec8ff,radius:0,padding:0},Kit.space)
-        body_view = shell(if running 0xffffff14 else 0xc3c3bb6a,if running 0xf6f6f28c else 0xf6f6f2ee,16,9,Component.column(4,
+        more = if expanded m.fields.drop_first(10+preview_count).map(|s| Component.fixed(32,copy(s,12,Theme.muted))) else []
+        line = Component.surface({color:Theme.line,radius:0,padding:0},Kit.space)
+        body_view = shell(Theme.hud_edge,if running Theme.hud_live else Theme.hud_idle,16,9,Component.column(4,
             [Component.fixed(24,header),Component.fixed(38,Component.toolbar(controls)),Component.fixed(1,line)].concat(visible).concat(thumbnails).concat(more)))
         body_view
 }
@@ -110,9 +110,9 @@ view : Model -> Component(Action)
 view = |m| {
     body = if at(m, 0) == "confirm" {
         Component.surface({ color: Theme.background, radius: 0, padding: 22 }, Component.vertical({ gap: 14, children: [
-            Kit.heading(tr(m, "Enregistrer une spécification vidéo ?")),
+            page_title(tr(m, "Enregistrer une spécification vidéo ?")),
         ].concat(Ui.lines(tr(m, "Bulles enregistre l’écran sous le pointeur et le micro. Pendant la capture, cliquez sur Stylo pour dessiner. Double-cliquez et maintenez le second clic pour sélectionner un composant. Relâchez pour capturer."), 550, 14).map(Shadcn.label)).append(
-            Shadcn.button_group([cap(tr(m, "Annuler"), Send("cancel")), cap(tr(m, "Démarrer l'enregistrement"), Send("start"))])
+            Shadcn.button_group([cap(tr(m, "Annuler"), Send("cancel")), Shadcn.keycap({label:tr(m, "Démarrer l'enregistrement"),state:Accent,on_press:Send("start")})])
         )
         }))
     } else if at(m, 0) == "settings" {
@@ -136,7 +136,7 @@ view = |m| {
             }
             [group(tr(m,"Raccourcis"),$rows)]
         } else if m.page == 3 [
-            group(tr(m,"Capture"),[pref(m,"Zoom de la capture",5,"zoom"),Component.row(8,[Component.flex(1,aligned(tr(m,"Avec ⌘V, coller les images juste après le texte"),13,0x292926ff,Bool.False)),Component.fixed(40,Shadcn.switch_control({label:"",checked:at(m,8) == "●",on_toggle:Send("paste-images")}))])]),
+            group(tr(m,"Capture"),[pref(m,"Zoom de la capture",5,"zoom"),Component.row(8,[Component.flex(1,aligned(tr(m,"Avec ⌘V, coller les images juste après le texte"),13,Theme.text,Bool.False)),Component.fixed(40,Shadcn.switch_control({label:"",checked:at(m,8) == "●",on_toggle:Send("paste-images")}))])]),
             group(tr(m,"Conservation des médias"),[pref(m,"Audio des enregistrements",6,"audio"),pref(m,"Captures d’écran",7,"images")]),
         ] else {
             editor = |label,field,action| setting(m,label,Component.row(6,[Component.flex(1,field),Component.fixed(98,if (action == EditKey and at(m,26) == "protected") or (action == SaveModel and m.draft == at(m,2)) or (action == SaveSecret and m.secret.trim() == "") Kit.space else cap(tr(m,if action == EditKey "Modifier" else "Enregistrer"),action))]))
@@ -154,7 +154,7 @@ view = |m| {
                 $remaining = $remaining-chars
             }
             obscured = Component.column(0,$mask_lines)
-            key_value = Component.surface({color:0x00000000,radius:0,padding:6},if concealed obscured else copy(at(m,27),13,0x292926ff))
+            key_value = Component.surface({color:0x00000000,radius:0,padding:6},if concealed obscured else copy(at(m,27),13,Theme.text))
             [group_sized(tr(m,"Service de transcription"),[
                 (38,pref(m,"Fournisseur",1,"provider")),
                 (38,editor("Modèle",Shadcn.input({value:m.draft,placeholder:at(m,2),on_change:|v| Draft(v)}),SaveModel)),
@@ -162,15 +162,15 @@ view = |m| {
                 else editor("Clé API",Shadcn.password_input({value:m.secret,placeholder:tr(m,"Clé API"),on_change:|v| Secret(v)}),SaveSecret))]),
              group(tr(m,"Langues"),[pref(m,"Langue parlée",3,"speech"),pref(m,"Langue de l’interface",4,"language")])]
         }
-        Component.surface({color:0xf4f4efff,radius:0,padding:22},Component.column(12,
-            [Component.fixed(40,aligned(tr(m,"Réglages de Bulles"),27,0x191918ff,Bool.False)),Component.fixed(44,tabs)].concat(groups).append(Component.fixed(36,Kit.caption(at(m,11))))))
+        Component.surface({color:Theme.background,radius:0,padding:22},Component.column(12,
+            [Component.fixed(40,page_title(tr(m,"Réglages de Bulles"))),Component.fixed(44,tabs)].concat(groups).append(Component.fixed(36,Kit.caption(at(m,11))))))
     } else {
         body_view = hud(m)
         expanded = at(m,7) == "on"
         Component.listen(body_view,"escape",|_| if expanded Send("expand") else Send(""))
 
     }
-    Component.listen(Component.listen(if at(m,0) == "confirm" Component.themed(body) else body, "state", |s| State(s)),"language",|code| Language(code))
+    Component.listen(Component.listen(if at(m,0) == "hud" body else Component.themed(body), "state", |s| State(s)),"language",|code| Language(code))
 }
 main! = |args| {
     exe = Env.exe_path!() ?? Path.utf8("")
