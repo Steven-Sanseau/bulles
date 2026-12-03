@@ -25,7 +25,7 @@ enum Capture {
     ///     element is in Bulles itself: then only the highlight windows are left out.
     ///   - overlayWindows: the highlight windows.
     static func shot(cursor: CGPoint, element: CGRect?, badge: Int, zoom: CGFloat,
-                     hideOwnWindows: Bool, overlayWindows: Set<CGWindowID>, stroke: [CGPoint] = [], to url: URL) async throws {
+                     hideOwnWindows: Bool, overlayWindows: Set<CGWindowID>, stroke: [CGPoint] = [], contour: ComponentContour = ComponentContour(), to url: URL) async throws {
         var displayID: CGDirectDisplayID = 0
         var count: UInt32 = 0
         guard CGGetDisplaysWithPoint(cursor, 1, &displayID, &count) == .success, count > 0 else { throw Failure.noDisplay }
@@ -54,7 +54,7 @@ enum Capture {
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
         let local = element.map { $0.offsetBy(dx: -region.minX, dy: -region.minY) }
         let cursorLocal = CGPoint(x: cursor.x - region.minX, y: cursor.y - region.minY)
-        let marked = mark(image, element: local, cursor: cursorLocal, badge: badge, scale: scale, stroke: stroke.map { CGPoint(x: $0.x - region.minX, y: $0.y - region.minY) }) ?? image
+        let marked = mark(image, element: local, cursor: cursorLocal, badge: badge, scale: scale, contour: contour, stroke: stroke.map { CGPoint(x: $0.x - region.minX, y: $0.y - region.minY) }) ?? image
 
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
             throw Failure.write
@@ -65,7 +65,7 @@ enum Capture {
 
     /// Draws the element outline and the bubble number. `element` and `cursor` are in points
     /// relative to the top left of the captured region; `scale` is pixels per point.
-    private static func mark(_ image: CGImage, element: CGRect?, cursor: CGPoint, badge: Int, scale: CGFloat, stroke: [CGPoint]) -> CGImage? {
+    private static func mark(_ image: CGImage, element: CGRect?, cursor: CGPoint, badge: Int, scale: CGFloat, contour: ComponentContour, stroke: [CGPoint]) -> CGImage? {
         let width = image.width
         let height = image.height
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -92,10 +92,10 @@ enum Capture {
         var anchor = CGPoint(x: cursor.x * scale, y: CGFloat(height) - cursor.y * scale)
         if stroke.count > 1 { anchor = CGPoint(x: 15 * scale, y: CGFloat(height) - 15 * scale) }
         if let element {
-            let box = toPixels(element).insetBy(dx: -2 * scale, dy: -2 * scale)
+            let box = toPixels(element)
             context.setStrokeColor(accent)
             context.setLineWidth(3 * scale)
-            context.addEllipse(in: box)
+            context.addPath(contour.path(in: box))
             context.strokePath()
             anchor = CGPoint(x: box.minX, y: box.maxY)
         }

@@ -181,7 +181,7 @@ struct HUDView: View {
                         badge(model.bubbles.count, size: 20).help("Bulles créées")
                     }
                     if model.penAvailable {
-                        Button { model.onAnnotate() } label: { Label(model.inspecting ? "Fin" : "Sélectionner", systemImage: "scope") }
+                        Button { model.onAnnotate() } label: { Label(model.inspecting ? "Fin" : "Stylo", systemImage: "scope") }
                             .labelStyle(.titleAndIcon)
                             .fixedSize()
                             .buttonStyle(PillButtonStyle(prominent: model.inspecting))
@@ -218,7 +218,7 @@ struct HUDView: View {
         let live = Segmenter.tail(model.liveText, limit: 84)
         let (text, style): (String, AnyShapeStyle) = {
             if let warning = model.warning { return (warning, AnyShapeStyle(.orange)) }
-            if model.inspecting { return (("Glisse pour élargir au parent · Relâche pour capturer · Échap annule"), AnyShapeStyle(Self.accent)) }
+            if model.inspecting { return ("Glisse pour dessiner · Double-clic maintenu pour sélectionner", AnyShapeStyle(Self.accent)) }
             if model.phase != .recording { return (model.hint ?? "", AnyShapeStyle(.secondary)) }
             if live.isEmpty { return ("Parle, le texte s'affiche ici en direct.", AnyShapeStyle(.tertiary)) }
             return (live, AnyShapeStyle(.primary))
@@ -282,7 +282,7 @@ struct HUDView: View {
             }
             if model.phase == .recording {
                 Text(model.inspecting
-                     ? ("Glisse pour élargir au parent · Relâche pour capturer · Échap annule")
+                     ? ("Glisse pour dessiner · Double-clic maintenu pour sélectionner")
                      : "\(model.annotateShortcut) pour attacher ce que tu dis à un élément de l'écran")
                     .font(.system(size: 12))
                     .foregroundStyle(model.inspecting ? AnyShapeStyle(Self.accent) : AnyShapeStyle(.secondary))
@@ -380,7 +380,7 @@ struct HUDView: View {
                 Button("Arrêter") { model.onStop() }
                     .buttonStyle(PillButtonStyle(prominent: true))
                     .help("Arrêter et copier (\(model.recordShortcut))")
-                Button { model.onAnnotate() } label: { Label(model.penAvailable ? (model.inspecting ? "Fin de sélection" : "Sélectionner") : "Annoter", systemImage: model.penAvailable ? "scope" : "scope") }
+                Button { model.onAnnotate() } label: { Label(model.penAvailable ? (model.inspecting ? "Quitter le stylo" : "Stylo") : "Annoter", systemImage: model.penAvailable ? "pencil.tip" : "scope") }
                     .buttonStyle(PillButtonStyle())
                     .help("Choisir un élément à l'écran (\(model.annotateShortcut))")
                 Spacer()

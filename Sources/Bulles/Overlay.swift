@@ -12,6 +12,12 @@ final class OverlayView: NSView {
     private var ink = PenStroke()
     var onStroke: (([CGPoint]) -> Void)?
     var onSelection: ((SelectionGesture, CGPoint) -> Void)?
+    private var hold: Timer?
+    private var selecting = false
+    private var down: CGPoint?
+    private var lastPointer: CGPoint?
+    private var moved = false
+    var contour = ComponentContour()
     private var interactive: Bool { onSelection != nil || onStroke != nil }
     var onEscape: (() -> Void)?
     override var acceptsFirstResponder: Bool { interactive }
@@ -21,7 +27,26 @@ final class OverlayView: NSView {
         if interactive { addCursorRect(bounds, cursor: .crosshair) }
     }
     override func mouseDown(with event: NSEvent) {
-        if sendSelection(.began, event) { return }
+        hold?.invalidate()
+        selecting = false
+        down = screenPoint(event)
+        lastPointer = down
+        moved = false
+        highlight = nil
+        if event.clickCount == 2, onSelection != nil, let down {
+            stroke = []
+            needsDisplay = true
+            let timer = Timer(timeInterval: 0.22, repeats: false) { [weak self] _ in
+                guard let self, self.window?.isVisible == true, self.down != nil else { return }
+                self.selecting = true
+                self.onSelection?(.began, down)
+                if let p = self.lastPointer, p != down { self.onSelection?(.moved, p) }
+            }
+            hold = timer
+            RunLoop.main.add(timer, forMode: .common)
+            return
+        }
+        hold = nil
         guard onStroke != nil else { return }
         let point = convert(event.locationInWindow, from: nil)
         stroke = [point]
@@ -30,7 +55,13 @@ final class OverlayView: NSView {
         needsDisplay = true
     }
     override func mouseDragged(with event: NSEvent) {
-        if sendSelection(.moved, event) { return }
+        guard let down, let p = screenPoint(event) else { return }
+        lastPointer = p
+        if hold != nil {
+            if selecting { onSelection?(.moved, p) }
+            return
+        }
+        if hypot(p.x - down.x, p.y - down.y) >= 1 { moved = true }
         guard !stroke.isEmpty else { return }
         let point = convert(event.locationInWindow, from: nil)
         let last = stroke[stroke.count - 1]
@@ -42,7 +73,15 @@ final class OverlayView: NSView {
         setNeedsDisplay(dirty)
     }
     override func mouseUp(with event: NSEvent) {
-        if sendSelection(.ended, event) { return }
+        down = nil
+        hold?.invalidate()
+        if hold != nil {
+            hold = nil
+            if selecting, let p = screenPoint(event) { onSelection?(.ended, p) }
+            selecting = false
+            return
+        }
+        guard moved else { stroke = []; needsDisplay = true; return }
         guard let window, let onStroke, !stroke.isEmpty else { return }
         let end = convert(event.locationInWindow, from: nil)
         stroke.append(end)
@@ -54,11 +93,10 @@ final class OverlayView: NSView {
         })
         needsDisplay = true
     }
-    private func sendSelection(_ phase: SelectionGesture, _ event: NSEvent) -> Bool {
-        guard let onSelection, let window else { return false }
+    private func screenPoint(_ event: NSEvent) -> CGPoint? {
+        guard let window else { return nil }
         let p = window.convertPoint(toScreen: event.locationInWindow)
-        onSelection(phase, CGPoint(x: p.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - p.y))
-        return true
+        return CGPoint(x: p.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - p.y)
     }
     override func cancelOperation(_ sender: Any?) { onEscape?() }
     override func keyDown(with event: NSEvent) {
@@ -76,7 +114,7 @@ final class OverlayView: NSView {
             return
         }
         guard let highlight, highlight.intersects(bounds) else { return }
-        let box = NSBezierPath(ovalIn: highlight.insetBy(dx: -2, dy: -2))
+        let box = NSBezierPath(cgPath: contour.path(in: highlight))
         Self.accent.withAlphaComponent(badge == nil ? 0.12 : 0.28).setFill()
         box.fill()
         Self.accent.setStroke()
@@ -141,7 +179,7 @@ final class OverlayController {
     }
 
     /// - Parameter frame: the element's frame in global points with a top-left origin.
-    func update(frame: CGRect?, label: String, badge: Int? = nil) {
+    func update(frame: CGRect?, label: String, badge: Int? = nil, contour: ComponentContour = ComponentContour()) {
         let mainHeight = NSScreen.screens.first?.frame.height ?? 0
         for window in windows {
             guard let view = window.contentView as? OverlayView else { continue }
@@ -151,6 +189,7 @@ final class OverlayController {
             } else {
                 view.highlight = nil
             }
+            view.contour = contour
             view.label = label
             view.badge = badge
             view.needsDisplay = true

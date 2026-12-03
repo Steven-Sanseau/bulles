@@ -89,15 +89,25 @@ enum AX {
         min(count - 1, Int(hypot(b.x - a.x, b.y - a.y) / 42))
     }
 
-    static func selectionLevels(at point: CGPoint, startingAt start: AXUIElement? = nil)
-        -> [(element: AXUIElement, frame: CGRect, label: String)] {
-        var levels: [(element: AXUIElement, frame: CGRect, label: String)] = []
-        var node = start ?? AX.element(at: point)
+    static func selectionLevels(at point: CGPoint, excluding windows: Set<CGWindowID>)
+        -> [(element: AXUIElement, frame: CGRect, label: String, contour: ComponentContour)] {
+        var levels: [(element: AXUIElement, frame: CGRect, label: String, contour: ComponentContour)] = []
+        var node = AX.element(at: point)
+        if node.map(AX.pid) == getpid(), let owner = topWindowOwner(at: point, excluding: windows), owner != getpid() {
+            let app = AXUIElementCreateApplication(owner)
+            prepare(owner)
+            AXUIElementSetMessagingTimeout(app, 0.25)
+            var hit: AXUIElement?
+            if AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success { node = hit }
+        }
         for _ in 0..<32 {
             guard let element = node, AX.role(element) != "AXApplication" else { break }
             if let frame = AX.frame(element), frame.contains(point),
                levels.last.map({ frame.contains($0.frame) && $0.frame != frame }) ?? true {
-                levels.append((element, frame, AX.label(element, frame: frame)))
+                let value = copy(element, "AXPath")
+                var path = (value as? NSBezierPath)?.cgPath
+                if let value, CFGetTypeID(value) == CGPath.typeID { path = (value as! CGPath) }
+                levels.append((element, frame, AX.label(element, frame: frame), ComponentContour(path)))
             }
             node = AX.parent(element)
         }
@@ -158,12 +168,13 @@ enum AX {
         return window.flatMap { string($0, "AXIdentifier") } == overlayIdentifier
     }
 
-    private static func topWindowOwner(at point: CGPoint) -> pid_t? {
+    private static func topWindowOwner(at point: CGPoint, excluding windowsToSkip: Set<CGWindowID> = []) -> pid_t? {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return nil }
         for window in windows {
             guard let layer = window[kCGWindowLayer as String] as? Int, layer == 0,
-                  let owner = window[kCGWindowOwnerPID as String] as? pid_t, owner != getpid(),
+                  let id = window[kCGWindowNumber as String] as? CGWindowID, !windowsToSkip.contains(id),
+                  let owner = window[kCGWindowOwnerPID as String] as? pid_t, (owner != getpid() || !windowsToSkip.isEmpty),
                   let bounds = window[kCGWindowBounds as String] as? NSDictionary,
                   let rect = CGRect(dictionaryRepresentation: bounds), rect.contains(point) else { continue }
             return owner
