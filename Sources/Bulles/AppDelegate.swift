@@ -155,6 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent())?.bundleIdentifier == "app.bulles.Studio" {
             videoSpec = true
         }
+        settings.protectCredentials(true)
         starting = true
         panelGeneration += 1
         hud.model.reset()
@@ -196,6 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 stream = nil
                 if let recorder = movie { try? await recorder.stop() }
                 movie = nil
+                settings.protectCredentials(false)
                 lastError = error.localizedDescription
                 hud.model.phase = .done
                 hud.model.notice = InterfaceLanguage.text("Enregistrement impossible")
@@ -278,6 +280,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 catch { self.hud.model.warning = "Vidéo indisponible : \(error.localizedDescription)" }
             }
             self.movie = nil
+            self.settings.protectCredentials(false)
             self.videoSpec = false
             for task in tasks { await task.value }
             var session = Session(startedAt: started, durationMs: duration, annotations: self.annotations)
@@ -499,6 +502,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         func add(_ title: String, _ action: Selector?, enabled: Bool = true) {
             let item = NSMenuItem(title: title, action: enabled ? action : nil, keyEquivalent: "")
+            if action == #selector(openSettingsWindow) { item.keyEquivalent = ","; item.keyEquivalentModifierMask = .command }
             item.target = self
             item.isEnabled = enabled && action != nil
             menu.addItem(item)

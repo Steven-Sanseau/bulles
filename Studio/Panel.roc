@@ -9,9 +9,10 @@ import Theme
 import Ui
 import View
 import Readout
+import I18n
 
-Model : { fields : List(Str), strings : Dict(Str, Str), picker : Str, command : Str, page : U64, secret : Str, draft : Str }
-Action : [State(Str), Send(Str), Pick(Str), Page(U64), Draft(Str), Secret(Str), SaveSecret, SaveModel]
+Model : { fields : List(Str), strings : Dict(Str, Str), picker : Str, command : Str, page : U64, editing_key : Bool, secret : Str, draft : Str }
+Action : [Language(Str), EditKey, State(Str), Send(Str), Pick(Str), Page(U64), Draft(Str), Secret(Str), SaveSecret, SaveModel]
 tr = |m, s| m.strings.get(s) ?? s
 at = |m, n| m.fields.get(n) ?? ""
 button = |s, primary, cmd| Shadcn.button({ label: s, primary, on_press: Send(cmd) })
@@ -56,11 +57,15 @@ pref = |m,label,index,key| {
     menu = shell(0xbcbab1ff,0xfffffdff,9,4,Component.column(0,items))
     setting(m,label,if m.picker == key Component.popup(trigger,menu,254,10+32*items.len().to_f32(),toggle) else trigger)
 }
-group = |title,rows| {
+group = |title,rows| group_sized(title,rows.map(|row| (38.F32,row)))
+group_sized : Str, List((F32,Component(Action))) -> (View.Track,Component(Action))
+group_sized = |title,rows| {
     tracks = [Component.fixed(24,copy(title,17,0x222220ff))]
     rule = Component.surface({color:0xddddd6ff,radius:0,padding:0},Kit.space)
-    fields = rows.fold(tracks,|acc,row| acc.append(Component.fixed(1,rule)).append(Component.fixed(38,row)))
-    Component.fixed(30+24+rows.len().to_f32()*49,shell(0xd2d1c9ff,0xfafaf7ff,12,12,Component.column(5,fields)))
+    fields = rows.fold(tracks,|acc,pair| { (height,row) = pair
+        acc.append(Component.fixed(1,rule)).append(Component.fixed(height,row)) })
+    Component.fixed(30+24+rows.fold(0.F32,|h,pair| { (height,_) = pair
+        h+height+11 }),shell(0xd2d1c9ff,0xfafaf7ff,12,12,Component.column(5,fields)))
 }
 view : Model -> Component(Action)
 view = |m| {
@@ -68,7 +73,7 @@ view = |m| {
         Component.surface({ color: Theme.background, radius: 0, padding: 22 }, Component.vertical({ gap: 14, children: [
             Kit.heading(tr(m, "Enregistrer une spécification vidéo ?")),
         ].concat(Ui.lines(tr(m, "Bulles enregistre l’écran sous le pointeur et le micro. Pendant la capture, cliquez sur Stylo pour dessiner. Double-cliquez et maintenez le second clic pour sélectionner un composant. Relâchez pour capturer."), 550, 14).map(Shadcn.label)).append(
-            Shadcn.button_group([button(tr(m, "Annuler"), Bool.False, "cancel"), button(tr(m, "Enregistrer"), Bool.True, "start")])
+            Shadcn.button_group([cap(tr(m, "Annuler"), Send("cancel")), cap(tr(m, "Démarrer l'enregistrement"), Send("start"))])
         )
         }))
     } else if at(m, 0) == "settings" {
@@ -95,11 +100,16 @@ view = |m| {
             group(tr(m,"Capture"),[pref(m,"Zoom de la capture",5,"zoom"),Component.row(8,[Component.flex(1,aligned(tr(m,"Avec ⌘V, coller les images juste après le texte"),13,0x292926ff,Bool.False)),Component.fixed(40,Shadcn.switch_control({label:"",checked:at(m,8) == "●",on_toggle:Send("paste-images")}))])]),
             group(tr(m,"Conservation des médias"),[pref(m,"Audio des enregistrements",6,"audio"),pref(m,"Captures d’écran",7,"images")]),
         ] else {
-            editor = |label,field,action| Component.row(8,[Component.fixed(94,aligned(tr(m,label),14,0x292926ff,Bool.False)),Component.flex(1,field),Component.fixed(108,cap(tr(m,"Enregistrer"),action))])
-            [group(tr(m,"Service de transcription"),[
-                pref(m,"Fournisseur",1,"provider"),
-                editor("Modèle",Shadcn.input({value:m.draft,placeholder:at(m,2),on_change:|v| Draft(v)}),SaveModel),
-                editor("Clé API",Shadcn.password_input({value:m.secret,placeholder:tr(m,"Clé API"),on_change:|v| Secret(v)}),SaveSecret)]),
+            editor = |label,field,action| Component.row(8,[Component.fixed(94,aligned(tr(m,label),14,0x292926ff,Bool.False)),Component.flex(1,field),Component.fixed(108,if (action == SaveModel and m.draft == at(m,2)) or (action == SaveSecret and m.secret.trim() == "") Kit.space else cap(tr(m,if action == EditKey "Modifier" else "Enregistrer"),action))])
+            concealed = at(m,26) == "protected"
+            showing_key = !concealed and at(m,27) != "" and !m.editing_key
+            key_height = if showing_key F32.max(38,12+16*((at(m,27).to_utf8().len()+37)//38).to_f32()) else 38
+            [group_sized(tr(m,"Service de transcription"),[
+                (38,pref(m,"Fournisseur",1,"provider")),
+                (38,editor("Modèle",Shadcn.input({value:m.draft,placeholder:at(m,2),on_change:|v| Draft(v)}),SaveModel)),
+                (key_height,if concealed setting(m,"Clé API",Component.surface({color:0xecece6ff,radius:7,padding:10},Component.center(104,shell(0xdcdcd6ff,0xd5d5cfff,8,2,shell(0xcacac4ff,0xbfbfb9ff,6,2,Component.surface({color:0xb8b8b2ff,radius:4,padding:0},Kit.space))))))
+                else if showing_key editor("Clé API",Component.surface({color:0xf1f1edff,radius:6,padding:6},copy(at(m,27),13,0x292926ff)),EditKey)
+                else editor("Clé API",Shadcn.password_input({value:m.secret,placeholder:tr(m,"Clé API"),on_change:|v| Secret(v)}),SaveSecret))]),
              group(tr(m,"Langues"),[pref(m,"Langue parlée",3,"speech"),pref(m,"Langue de l’interface",4,"language")])]
         }
         Component.surface({color:0xf4f4efff,radius:0,padding:22},Component.column(12,
@@ -139,30 +149,31 @@ view = |m| {
         Component.listen(body_view,"escape",|_| if expanded Send("expand") else Send(""))
 
     }
-    Component.listen(if at(m,0) == "confirm" Component.themed(body) else body, "state", |s| State(s))
+    Component.listen(Component.listen(if at(m,0) == "confirm" Component.themed(body) else body, "state", |s| State(s)),"language",|code| Language(code))
 }
 main! = |args| {
     exe = Env.exe_path!() ?? Path.utf8("")
     table = Path.read_utf8!((exe.parent() ?? exe).join("Interface.tsv")) ?? ""
-    rows = table.split_on("\n")
     lang = Env.var_str!("ROC_INTERFACE_LANGUAGE") ?? "fr"
-    col = (rows.get(0) ?? "").split_on("\t").find_first_index(|v| v == lang) ?? 0
-    var $strings = Dict.empty()
-    for row in rows {
-        cells = row.split_on("\t")
-        if cells.len() == 8 { $strings = $strings.insert(cells.get(0) ?? "", cells.get(col) ?? "") }
-    }
     initial : Model
-    initial = { fields: [], strings: $strings, picker: "", page: 0, secret: "", draft: "", command: "" }
+    initial = { fields: [], editing_key:Bool.False, strings:I18n.strings(table,lang), picker: "", page: 0, secret: "", draft: "", command: "" }
     Component.run_with!(initial, view, |m, action| match action {
-        State(s) => { ..m, fields: s.split_on("\t") }
+        Language(code) => { ..m, strings:I18n.strings(table,code), picker:"" }
+        EditKey => { ..m,editing_key:Bool.True,secret:"" }
+        State(s) => {
+            fields = s.split_on("\t")
+            changed = fields.get(1) != m.fields.get(1)
+            reset_key = changed or (fields.get(26) ?? "") == "protected"
+            { ..m,fields,secret:if reset_key "" else m.secret,editing_key:if reset_key Bool.False else m.editing_key,
+              draft:if changed or fields.get(2) != m.fields.get(2) fields.get(2) ?? "" else m.draft }
+        }
         Pick(key) => { ..m, picker: key }
-        Page(n) => { ..m, page: n, picker: "", secret: "" }
+        Page(n) => { ..m, page: n, editing_key:Bool.False, picker: "", secret: "" }
         Secret(s) => { ..m, secret: s }
-        SaveSecret => if m.secret.trim() == "" m else { ..m, command: "key ".concat(m.secret.trim()), secret: "" }
+        SaveSecret => if m.secret.trim() == "" m else { ..m, command: "key ".concat(m.secret.trim()), editing_key:Bool.False,secret: "" }
         Draft(s) => { ..m, draft: s }
         Send(s) => { ..m, command: s, picker: "", secret: if s.starts_with("select provider ") "" else m.secret, draft: if s.starts_with("select provider ") "" else m.draft }
-        SaveModel => { ..m, command: "model ".concat(m.draft), draft: "" }
+        SaveModel => { ..m, command: if m.draft.trim() == "" "reset-model" else "model ".concat(m.draft.trim()) }
     }, args.contains("--inspect"), |m| {
         if m.command != "" { Stderr.line!("action:".concat(m.command)) ?? {} }
         { ..m, command: "" }

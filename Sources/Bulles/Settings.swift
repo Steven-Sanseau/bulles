@@ -241,27 +241,48 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var timer: Timer?
     private var previous = [String]()
+    private var protected = false
+    private var loadedProvider: SpeechProvider?
+    private var storedKey = ""
+
+    // Replace the rendering surface before capture starts so no queued clear-text frame can reappear.
+    func protectCredentials(_ enabled: Bool) {
+        guard protected != enabled else { return }
+        protected = enabled
+        storedKey = ""
+        loadedProvider = nil
+        previous = []
+        guard let window else { return }
+        if enabled { window.contentView = nil }
+        guard window.isVisible else { return }
+        if window.contentView as? RocSurface == nil { installSurface(in: window) }
+        refresh()
+    }
+    private func installSurface(in window: NSWindow) {
+        guard let resources = Bundle.main.resourceURL,
+              let surface = try? RocSurface(resources: resources, engineName: "panel", onAction: { [weak self] in self?.handle($0) }) else { return }
+        window.contentView = surface
+    }
     private let prefs = UserDefaults.standard
     func show() {
         if window == nil {
-            guard let resources = Bundle.main.resourceURL,
-                  let view = try? RocSurface(resources: resources, engineName: "panel", onAction: { [weak self] in self?.handle($0) }) else { return }
             let w = NSWindow(contentRect: CGRect(x: 0,y: 0,width: 690,height: 720), styleMask: [.titled,.closable,.resizable], backing: .buffered, defer: false)
             w.contentMinSize = CGSize(width: 620,height: 610)
             w.title = InterfaceLanguage.text("Réglages de Bulles")
-            w.contentView = view
+
             w.isReleasedWhenClosed = false
             w.delegate = self
             w.center()
             window = w
         }
+        if let window, window.contentView as? RocSurface == nil { installSurface(in: window) }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
         refresh()
         if timer == nil { timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.refresh() } }
     }
     func windowDidResignKey(_ notification: Notification) { model.endRecording() }
-    func windowWillClose(_ notification: Notification) { timer?.invalidate(); timer = nil }
+    func windowWillClose(_ notification: Notification) { timer?.invalidate(); timer = nil; window?.contentView = nil; previous = []; loadedProvider = nil; storedKey = "" }
     private func refresh() {
         let t = InterfaceLanguage.text
         let provider = SpeechSelection.provider
@@ -275,6 +296,12 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                       model.message ?? "", ""]
         fields += [model.accessibility, model.screen, model.microphone].map { t($0 ? "Autorisé" : "Autoriser…") }
         for action in ShortcutAction.allCases { fields += [action.title, model.recordingAction == action ? t("Tape le raccourci…") : action.shortcut.display] }
+        if !protected && loadedProvider != provider {
+            storedKey = KeyStore.key(for: provider) ?? ""
+            loadedProvider = provider
+        }
+        fields += [protected ? "protected" : "", protected ? "" : storedKey]
+        window?.title = t("Réglages de Bulles")
         guard fields != previous else { return }
         previous = fields
         (window?.contentView as? RocSurface)?.update(fields)
@@ -290,7 +317,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             case "speech" where ["auto","fr","en","es","de","pt","zh","hi","ar"].contains(value): prefs.set(value,forKey:"language")
             case "language" where value == "system" || InterfaceLanguage.choices.contains(where: { $0.0 == value }):
                 InterfaceLanguage.preferences.set(value,forKey:"language")
-                model.message = InterfaceLanguage.text("Relance Bulles Studio pour appliquer la langue.")
+                InterfaceLanguage.preferences.synchronize()
+                DistributedNotificationCenter.default().postNotificationName(Notification.Name("app.bulles.interface.language"), object: InterfaceLanguage.code, userInfo: nil, deliverImmediately: true)
+                model.message = nil
             case "zoom":
                 if let zoom = Double(value), (1...4).contains(zoom) { prefs.set(zoom,forKey:"zoom") }
             case "audio", "images":
@@ -303,10 +332,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             return
         }
         switch cmd {
+        case "reset-model": prefs.removeObject(forKey: "speechModel." + provider.rawValue)
         case "paste-images": prefs.set(!(prefs.object(forKey:"pasteImagesToo") as? Bool ?? true),forKey:"pasteImagesToo")
         case let command where command.hasPrefix("key "):
+            guard !protected else { return }
             let key = String(command.dropFirst(4))
             let ok = !key.isEmpty && !key.contains(where: { $0.isWhitespace }) && KeyStore.save(key, for: provider)
+            if ok { loadedProvider = nil }
             model.message = InterfaceLanguage.text(ok ? "Clé enregistrée dans le trousseau." : "Échec de l’enregistrement.")
         case "accessibility": model.requestAccessibility()
         case "screen": model.requestScreen()

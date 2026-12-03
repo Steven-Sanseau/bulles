@@ -10,17 +10,19 @@ import Theme
 import Ui
 import View
 import Readout
+import I18n
 
 Session : { folder : Str, title : Str, order : U64, video : Bool }
-Action : [Dismiss, Home, Library, ShowEdit, Seek(U64), Moment(U64), More, Sync, Refresh, Select(U64), Scroll(F32), Height(F32), Section(Bool), Edit(Str), Save, Record, Settings, Reveal, Play, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
+Action : [Language(Str), Dismiss, Home, Library, ShowEdit, Seek(U64), Moment(U64), More, Sync, Refresh, Select(U64), Scroll(F32), Height(F32), Section(Bool), Edit(Str), Save, Record, Settings, Reveal, Play, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
 MomentData : { speech : Str, file : Str, time : Str }
-Model : { home : Bool, resources : Str, editing : Bool, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, captures : Bool, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Check, Read, Write, Launch, Preferences, Folder, Movie, Copy(Str)] }
+Model : { table : Str, home : Bool, resources : Str, editing : Bool, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, captures : Bool, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Check, Read, Write, Launch, Preferences, Folder, Movie, Copy(Str)] }
 
 tr = |m, key| m.strings.get(key) ?? key
 
 update : Model, Action -> Model
 update = |m, action| match action {
 
+    Language(code) => { ..m, strings:I18n.strings(m.table,code),rtl:code == "ar",notice:"" }
     Dismiss => { ..m, more: Bool.False, confirming: Bool.False }
     Home => { ..m, home: Bool.True }
     Library => { ..m, home: Bool.False }
@@ -177,8 +179,8 @@ landing = |m| {
         ])),Select(0))
         Err(_) => Kit.space
     }
-    top = Component.row(8,[Component.fixed(36,picture(m.resources.concat("/AppIcon.icns"))),Component.flex(1,aligned("Bulles Studio",22,ink,Bool.False)),Component.fixed(88,chip(tr(m,"Sessions"),paper,ink,Library)),Component.fixed(128,chip(tr(m,"Réglages…"),paper,ink,Settings))])
-    console = plate(Component.column(16,[Component.fixed(28,text(tr(m,"Écran, micro et stylo"),17,muted)),Component.flex(1,aligned(tr(m,"Capture commentée"),40,ink,Bool.False)),Component.fixed(42,Component.row(8,[Component.fixed(170,chip(tr(m,"Enregistrer"),signal,0xffffffff,Record)),Component.flex(1,Kit.space)]))]))
+    top = Component.row(8,[Component.fixed(36,picture(m.resources.concat("/AppIcon.icns"))),Component.flex(1,aligned("Bulles Studio",22,ink,Bool.False)),Component.fixed(88,chip(tr(m,"Sessions"),Library)),Component.fixed(128,chip(tr(m,"Réglages…"),Settings))])
+    console = plate(Component.column(16,[Component.fixed(28,text(tr(m,"Écran, micro et stylo"),17,muted)),Component.flex(1,aligned(tr(m,"Capture commentée"),40,ink,Bool.False)),Component.fixed(42,Component.row(8,[Component.fixed(190,chip(tr(m,"Démarrer l'enregistrement"),Record)),Component.flex(1,Kit.space)]))]))
     Component.surface({color:paper,radius:0,padding:34},Component.column(18,[
         Component.fixed(46,top),Component.fixed(1,Kit.separator),Component.flex(1,Kit.space),
         Component.fixed(184,console),Component.fixed(94,recent),Component.flex(1,Kit.space),Component.fixed(22,text(m.notice,13,muted))
@@ -204,11 +206,7 @@ session_clock = |title| {
     if parts.len() >= 3 Str.join_with(parts.take_first(3),":") else "--:--:--"
 }
 plate = |child| Component.surface({color:0xd3d2ccff,radius:12,padding:1},Component.surface({color:0xfffffcff,radius:11,padding:1},Component.surface({color:0xf0f0ebff,radius:10,padding:16},child)))
-chip = |s,bg,fg,msg| {
-    cap = Component.surface({color:bg,radius:7,padding:0},aligned(s,14,fg,Bool.True))
-    edge = if bg == signal 0x8c300eff else if bg == ink 0x080808ff else 0xc7c6bfff
-    Component.clickable(Component.surface({color:edge,radius:8,padding:1},Component.column(0,[Component.flex(1,cap),space(1)])),msg)
-}
+chip = |s,msg| Shadcn.keycap({label:s,state:Command,on_press:msg})
 # All ruler positions use the same elapsed-time scale as the capture metadata.
 elapsed = |time| time.split_on(":").take_first(3).fold(0.U64,|total,part| total*60+U64.min(9999,U64.from_str(part) ?? 0))
 moment_ruler = |m| {
@@ -229,7 +227,7 @@ moment_ruler = |m| {
 }
 side_link = |s,bg,fg,msg| Component.clickable(Component.surface({ color: bg, radius: 8, padding: 0 },Component.row(0,[Component.fixed(8,Kit.space),Component.flex(1,aligned(s,14,fg,Bool.False))])),msg)
 view : Model -> Component(Action)
-view = |m| Component.listen(session_view(m),"height",|s| Height(F32.from_str(s) ?? m.height))
+view = |m| Component.listen(Component.listen(Component.listen(session_view(m),"height",|s| Height(F32.from_str(s) ?? m.height)),"settings",|_| Settings),"language",|code| Language(code))
 session_view = |m| {
     if m.home { return Component.listen(Component.themed(landing(m)), "refresh", |_| Sync) }
     # Fixed header, footer, gaps and padding occupy 300 points in the rail.
@@ -243,28 +241,24 @@ session_view = |m| {
     })
     rail = Component.surface({ color: 0xf1f1eeff, radius: 0, padding: 20 }, Component.column(6, [
         Component.fixed(34, Component.row(8, [Component.fixed(34, picture(m.resources.concat("/AppIcon.icns"))), Component.flex(1, text("Bulles", 24, ink))])),
-        Component.fixed(31, side_link(tr(m,"Studio"),0x00000000,muted,Home)), space(4), Component.fixed(36, chip(tr(m, "Nouvelle capture"),signal,0xffffffff,Record)),
+        Component.fixed(31, side_link(tr(m,"Studio"),0x00000000,muted,Home)), space(4), Component.fixed(36, chip(tr(m, "Nouvelle capture"),Record)),
         space(20), Component.fixed(20, Component.row(0,[Component.fixed(8,Kit.space),Component.flex(1,text(tr(m,"Sessions"),13,muted))])),
     ].append(Component.flex(1,history)).concat([ Component.fixed(1, Shadcn.separator),
-        Component.fixed(30, side_link(tr(m, "Actualiser"),0x00000000,muted,Refresh)), Component.fixed(30, side_link(tr(m, "Réglages de Bulles"),0x00000000,muted,Settings))])))
+        Component.fixed(30, side_link(tr(m, "Actualiser"),0x00000000,muted,Refresh)), Component.fixed(30, side_link(tr(m, "Réglages de Bulles").concat("  ⌘,"),0x00000000,muted,Settings))])))
     content = match m.sessions.get(m.selected) {
         Err(_) => Component.column(12, [
             Component.fixed(78,plate(Component.row(12,[Component.fixed(182,Readout.clock("--:--:--")),Component.flex(1,aligned(tr(m,"Sessions"),14,muted,Bool.False))]))),
             space(4), Component.fixed(45, text(tr(m, "Votre première spécification"), 32, ink)),
             Component.fixed(44, text(tr(m, "Enregistrez l’écran, expliquez la modification et entourez la zone concernée."), 16, muted)),
-            Component.fixed(40, Component.row(0, [Component.fixed(214, chip(tr(m, "Nouvelle capture"),ink,paper,Record)), Component.flex(1, Kit.space)])),
+            Component.fixed(40, Component.row(0, [Component.fixed(214, chip(tr(m, "Nouvelle capture"),Record)), Component.flex(1, Kit.space)])),
         ])
         Ok(s) => {
             n = m.moments.get(m.moment) ?? { speech: "", file: "", time: "" }
             header = Component.row(8, [Component.flex(1, aligned(tr(m, "Spécification"),30,ink,Bool.False)),
-                Component.fixed(114, chip(tr(m, if m.editing "Enregistrer" else "Modifier"),0xe8e8e4ff,ink,if m.editing Save else ShowEdit)),
-                Component.fixed(42, Component.menu_anchor(Component.clickable(Component.surface({ color: 0xe8e8e4ff,radius: 8,padding: 0 },Component.center(18,Component.column(0,[
-                    Component.flex(1,Kit.space),
-                    Component.fixed(4,Component.horizontal({ gap: 3,children: [0,1,2].map(|_| Component.surface({ color: ink,radius: 2,padding: 0 },Kit.space)) })),
-                    Component.flex(1,Kit.space),
-                ]))), More)))])
+                Component.fixed(114, chip(tr(m, if m.editing "Enregistrer" else "Modifier"),if m.editing Save else ShowEdit)),
+                Component.fixed(42,Component.menu_anchor(chip("…",More)))])
             has_shots = m.moments.any(|note| note.file != "")
-            tabs = Shadcn.tabs({ value: m.captures, on_change: |v| Section(v), options: [{key:"speech",label:tr(m,"Transcription"),value:Bool.False}].concat(if has_shots [{key:"shots",label:tr(m,"Captures d’écran"),value:Bool.True}] else []) })
+            tabs = Shadcn.keycap_tabs({ value: m.captures, on_change: |v| Section(v), options: [{key:"speech",label:tr(m,"Transcription"),value:Bool.False}].concat(if has_shots [{key:"shots",label:tr(m,"Captures d’écran"),value:Bool.True}] else []) })
             display = if m.editing [Component.flex(1, Shadcn.textarea({ value: m.document, on_change: |v| Edit(v) }))]
                                 else if !m.captures {
                     speech = Str.join_with(m.moments.map(|note| note.speech).keep_if(|line| line != ""),"\n\n")
@@ -302,14 +296,14 @@ session_view = |m| {
                         Component.fixed(22,aligned(tr(m,"Transcription"),14,muted,Bool.False)),
                         Component.flex(2,text(n.speech,17,ink)),
                     ].concat(continuation)))
-                    range = if m.moments.len() > 4 Component.row(5, [Component.fixed(32,chip("‹",0xe8e8e4ff,ink,Moment(m.moment.minus_saturated(4)))),Component.fixed(32,chip("›",0xe8e8e4ff,ink,Moment(U64.min(m.moment+4,m.moments.len()-1))))]) else Kit.space
+                    range = if m.moments.len() > 4 Component.row(5, [Component.fixed(32,chip("‹",Moment(m.moment.minus_saturated(4)))),Component.fixed(32,chip("›",Moment(U64.min(m.moment+4,m.moments.len()-1))))]) else Kit.space
                     (if m.moments.len() <= 1 [] else [
                         Component.fixed(28,Component.row(8,[Component.flex(1,text(tr(m,"Annotations"),15,muted)),Component.fixed(72,range)])),
                         Component.fixed(62,timeline),
                     ]).append(Component.flex(1,if n.file == "" transcript else Component.row(12,[Component.flex(1,shot),Component.flex(1,transcript)])))
                 }
             date = plate(Component.row(18,[Component.fixed(182,Readout.clock(session_clock(s.title))),Component.flex(1,Component.column(3,[Component.fixed(17,text(tr(m,"Sessions"),12,muted)),Component.fixed(24,text(s.title.split_on("_").first() ?? s.title,18,ink))])),Component.fixed(95,Component.column(3,[Component.fixed(17,text(tr(m,"Annotations"),12,muted)),Component.fixed(24,text(m.moments.len().to_str(),20,ink))]))]))
-            controls = Component.row(8,[Component.fixed(if has_shots 238 else 132,tabs),Component.flex(1,Kit.space),Component.fixed(138,chip(tr(m,"Copier le texte"),ink,paper,CopyText))].concat(if s.video [Component.fixed(115,chip(tr(m,"Lire la vidéo"),0xe8e8e4ff,ink,Play))] else []))
+            controls = Component.row(8,[Component.fixed(if has_shots 262 else 132,tabs),Component.flex(1,Kit.space),Component.fixed(138,chip(tr(m,"Copier le texte"),CopyText))].concat(if s.video [Component.fixed(115,chip(tr(m,"Lire la vidéo"),Play))] else []))
             Component.column(14,[Component.fixed(42,header),Component.fixed(82,date)].concat(if has_shots and !m.editing and m.moments.any(|note| note.time != "") [Component.fixed(18,moment_ruler(m))] else []).concat(if m.editing [] else [Component.fixed(36,controls)]).concat(display))
         }
     }
@@ -328,17 +322,7 @@ main! = |args| {
 	language = Env.var_str!("ROC_INTERFACE_LANGUAGE") ?? "fr"
 	exe = Env.exe_path!() ?? Path.utf8("")
 	table = Path.read_utf8!((exe.parent() ?? exe).join("Interface.tsv")) ?? ""
-	rows = table.split_on("\n")
-	header = (rows.get(0) ?? "").split_on("\t")
-	column = header.find_first_index(|v| v == language) ?? 1
-	var $strings = Dict.empty()
-	for row in rows.drop_first(1) {
-		cells = row.split_on("\t")
-		if cells.len() == 8 {
-			$strings = $strings.insert(cells.get(0) ?? "", cells.get(column) ?? "")
-		}
-	}
 	initial : Model
-	initial = { home: Bool.False, resources: (exe.parent() ?? exe).to_str() ?? "", editing: Bool.False, more: Bool.False, moment: 0, moments: [], confirming: Bool.False, strings: $strings, rtl: language == "ar", root, sessions: [], offset: 0, height: 660, captures: Bool.False, selected: 0, document: "", saved: "", notice: "", request: Load }
+	initial = { home: Bool.False, resources: (exe.parent() ?? exe).to_str() ?? "", editing: Bool.False, more: Bool.False, moment: 0, moments: [], confirming: Bool.False, table, strings: I18n.strings(table,language), rtl: language == "ar", root, sessions: [], offset: 0, height: 660, captures: Bool.False, selected: 0, document: "", saved: "", notice: "", request: Load }
 	Component.run_with!(perform!(initial), view, update, args.contains("--inspect"), perform!)
 }
