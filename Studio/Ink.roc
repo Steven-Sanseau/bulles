@@ -37,7 +37,7 @@ main! = |_args| {
     var $items = []
     var $cache = Ui.empty_cache
     for! line in Stdin.lines() {
-        event = line?
+        (_, _, event) = Ui.decode_event(line?)
         $dpi = Ui.backing_scale(event, $dpi)
         if event.starts_with("state ") {
             fields = event.drop_prefix("state ").split_on("\t")

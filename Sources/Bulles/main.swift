@@ -1,4 +1,5 @@
 import AppKit
+import ScreenCaptureKit
 import AVFoundation
 import BullesCore
 
@@ -331,6 +332,42 @@ if let command = arguments.first, command.hasPrefix("--") {
                     return (overlay, board, gestures)
                 }
                 guard gestures.count == 2, gestures.allSatisfy({ $0.count >= 30 }) else { finish(1, "Both strokes must reach the overlay") }
+                // Check the composited pen window itself. Capture.shot draws its own
+                // annotation afterwards and can succeed even when the live pen is blank.
+                let ids = await MainActor.run { overlay.windowIDs }
+                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                guard let endpoint = gestures.last?.last,
+                      let window = content.windows.first(where: { ids.contains($0.windowID) && $0.frame.contains(endpoint) }) else {
+                    finish(1, "Pen window unavailable")
+                }
+                let filter = SCContentFilter(desktopIndependentWindow: window)
+                let config = SCStreamConfiguration()
+                config.width = Int(window.frame.width)
+                config.height = Int(window.frame.height)
+                config.showsCursor = false
+                let region = CGRect(x: endpoint.x-window.frame.minX-112, y: endpoint.y-window.frame.minY-36, width: 124, height: 72)
+                var visible = false
+                for _ in 0..<12 {
+                    let frame = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+                    if let crop = frame.cropping(to: region) {
+                        let bitmap = NSBitmapImageRep(cgImage: crop)
+                        var inkPixels = 0
+                        for y in 0..<bitmap.pixelsHigh {
+                            for x in 0..<bitmap.pixelsWide {
+                                guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+                                if c.alphaComponent > 0.6 && c.redComponent > 0.65 && c.redComponent-c.greenComponent > 0.35 { inkPixels += 1 }
+                            }
+                        }
+                        if inkPixels > 120 {
+                            try bitmap.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("live-ink.png"))
+                            print("Visible pen window: \(inkPixels) ink pixels around the drawn loop")
+                            visible = true
+                            break
+                        }
+                    }
+                    try await Task.sleep(nanoseconds: 50_000_000)
+                }
+                guard visible else { finish(1, "The live pen window has no visible stroke") }
                 for (index, points) in gestures.enumerated() {
                     let ids = await MainActor.run { overlay.windowIDs }
                     try await Capture.shot(cursor: points[0], element: nil, badge: index + 1, zoom: 2, hideOwnWindows: false, overlayWindows: ids, stroke: points, to: folder.appendingPathComponent("0\(index + 1).png"))
