@@ -37,8 +37,9 @@ final class HUDModel: ObservableObject {
     /// Changes whenever the content grows, to keep the list scrolled to the end.
     @Published var revision = 0
     /// A small bar, or the full panel with the bubbles. Remembered from one recording to the next.
+    var remembersExpansion = true
     @Published var expanded = UserDefaults.standard.bool(forKey: "panelExpanded") {
-        didSet { UserDefaults.standard.set(expanded, forKey: "panelExpanded") }
+        didSet { if remembersExpansion { UserDefaults.standard.set(expanded, forKey: "panelExpanded") } }
     }
 
     var onStop: () -> Void = {}
@@ -78,6 +79,10 @@ final class HUDModel: ObservableObject {
     }
 }
 
+private final class CapturePanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+}
+
 final class HUDController {
     let model = HUDModel()
     let feed = WaveformFeed()
@@ -96,14 +101,14 @@ final class HUDController {
                       switch cmd {
                       case "stop": self.model.onStop()
                       case "pen": self.model.onAnnotate()
-                      case "expand": self.model.expanded.toggle()
+                      case "expand": self.model.expanded.toggle(); self.updateContent()
                       case "hide": self.hide()
                       case "sessions": self.model.onShowSessions()
                       default: break
                       }
                   }) else { return }
             let width: CGFloat = 410
-            let panel = NSPanel(contentRect: CGRect(x: 0, y: 0, width: width, height: 100),
+            let panel = CapturePanel(contentRect: CGRect(x: 0, y: 0, width: width, height: 100),
                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             panel.contentView = host
             panel.isOpaque = false
@@ -111,7 +116,7 @@ final class HUDController {
             panel.hasShadow = false
             panel.level = .statusBar
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            panel.isMovableByWindowBackground = true
+            panel.isMovableByWindowBackground = false
             panel.hidesOnDeactivate = false
             panel.isReleasedWhenClosed = false
 
@@ -152,7 +157,8 @@ final class HUDController {
         let corner: CGFloat = 28
         let nearSide = min(point.x - frame.minX, frame.maxX - point.x) < corner
         let nearEnd = min(point.y - frame.minY, frame.maxY - point.y) < corner
-        let shouldFade = model.phase == .recording && frame.contains(point) && !(nearSide && nearEnd)
+        let overTranscript = frame.maxY - point.y > 76
+        let shouldFade = model.phase == .recording && overTranscript && frame.contains(point) && !(nearSide && nearEnd)
         guard faded != shouldFade else { return }
         faded = shouldFade
         NSAnimationContext.runAnimationGroup { context in
@@ -168,12 +174,11 @@ final class HUDController {
     private var previous = [String]()
     private func updateContent() {
         guard let panel, let surface = panel.contentView as? RocSurface else { return }
-        let t = InterfaceLanguage.text
         let status: String
         switch model.phase {
-        case .recording: status = model.inspecting ? t("Stylo") : t(model.live == .live ? "Direct" : (model.live == .connecting ? "Connexion…" : "Hors direct"))
-        case .preparing: status = t("Préparation de la capture…")
-        case .finishing: status = t("Transcription en cours…")
+        case .recording: status = model.live == .live ? "Direct" : (model.live == .connecting ? "Connexion…" : "Hors direct")
+        case .preparing: status = "Préparation de la capture…"
+        case .finishing: status = "Transcription en cours…"
         case .done: status = model.notice
         }
         let levels = (0..<12).map { index -> String in
@@ -186,7 +191,7 @@ final class HUDController {
             + model.bubbles.suffix(3).map { "#\($0.id)  " + $0.text }
         guard previous != fields else { return }
         previous = fields
-        let height: CGFloat = model.expanded ? 310 : 165
+        let height: CGFloat = model.expanded ? 292 : 130
         let f = panel.frame
         if f.height != height { panel.setFrame(CGRect(x: f.minX, y: f.maxY-height, width: f.width, height: height), display: true) }
         surface.update(fields)

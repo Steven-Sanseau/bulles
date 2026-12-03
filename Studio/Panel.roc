@@ -7,6 +7,7 @@ import Kit
 import Shadcn
 import Theme
 import Ui
+import View
 
 Model : { fields : List(Str), strings : Dict(Str, Str), picker : Str, command : Str, page : U64, draft : Str }
 Action : [State(Str), Send(Str), Pick(Str), Page(U64), Draft(Str), SaveModel]
@@ -82,11 +83,17 @@ view = |m| {
         ].concat(rows).append(Kit.caption(at(m, 11))) }))
     } else {
         running = at(m, 1) == "recording"
-        controls = if running [
-            button(tr(m, if at(m, 6) == "on" "Stylo" else "Annoter un élément"), at(m, 5) == "on", "pen"),
-            button(tr(m, "Arrêter"), Bool.True, "stop"),
-        ] else if at(m, 1) == "done" [button(tr(m, "Sessions"), Bool.False, "sessions")] else []
         expanded = at(m, 7) == "on"
+        pen = Component.press(View.check("",tr(m, if at(m,6) == "on" "Stylo" else "Annoter un élément"),at(m,5) == "on"),Send("pen"))
+        details = Component.press(View.disclosure("",tr(m,"Détails"),expanded),Send("expand"))
+        stop = Component.press(View.pill("",tr(m,"Arrêter")),Send("stop"))
+        hide = Component.press(View.nav("",tr(m,"Masquer"),Bool.False),Send("hide"))
+        controls = Component.row(6,[
+            Component.fixed(108,details),
+            Component.flex(1,if running pen else Kit.space),
+            Component.fixed(82,if running stop else if at(m,1) == "done" button(tr(m,"Sessions"),Bool.False,"sessions") else Kit.space),
+            Component.fixed(74,hide),
+        ])
         levels = at(m, 8).split_on(",").map(|v| {
             height = F32.max(2, F32.min(15, F32.from_str(v) ?? 2))
             Component.flex(1, Component.column(0, [
@@ -94,17 +101,16 @@ view = |m| {
                 Component.fixed(height, Component.surface({ color: Theme.brand, radius: 2, padding: 0 }, Kit.space)),
             ]))
         })
-        header = Component.row(8, [Component.fixed(64, Shadcn.badge(at(m, 2))),
-            Component.flex(1, Shadcn.label(at(m, 3))), Component.fixed(68, Component.row(2, levels))])
-        speech = Ui.lines(at(m, 4), 380, 14)
+        header = Component.row(8, [Component.fixed(58, Shadcn.badge(at(m, 2))),
+            Component.flex(1, Shadcn.label(tr(m,at(m, 3)))), Component.fixed(68, Component.row(2, levels))])
+        speech = Ui.lines(at(m, 4), 385, 14)
         count = if expanded 4 else 2
-        visible = speech.drop_first(speech.len().minus_saturated(count)).map(|s| Shadcn.label(s))
-        children = [header].concat(visible).append(Shadcn.button_group(controls.concat([
-            button(if expanded "−" else "+", Bool.False, "expand"),
-            button(tr(m, "Masquer"), Bool.False, "hide"),
-        ])))
-        more = if expanded m.fields.drop_first(9).map(|s| Kit.caption(s)) else []
-        Component.surface({ color: Theme.side, radius: 18, padding: 12 }, Component.vertical({ gap: 8, children: children.concat(more) }))
+        visible = speech.drop_first(speech.len().minus_saturated(count)).map(|s| Component.fixed(20, Shadcn.label(s)))
+        more = if expanded m.fields.drop_first(9).map(|s| Component.fixed(32,Kit.caption(s))) else []
+        body_view = Component.surface({ color: Theme.side, radius: 16, padding: 10 }, Component.column(4,
+            [Component.fixed(22,header),Component.fixed(34,Component.toolbar(controls))].concat(visible).concat(more)))
+        Component.listen(body_view,"escape",|_| if expanded Send("expand") else Send(""))
+
     }
     Component.listen(Component.themed(body), "state", |s| State(s))
 }

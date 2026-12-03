@@ -94,6 +94,43 @@ if let command = arguments.first, command.hasPrefix("--") {
                 let duration = capture.stop()
                 try await Task.sleep(nanoseconds: 100_000_000)
                 print("clock \(clock) ms, audio \(duration) ms, chunks \(chunks), waveform updates \(spectra), loudest band \(loudest)")
+            case "--hud-controls-check":
+                // Exercise the Metal canvas, Roc event loop and native callbacks without recording.
+                let hud = await MainActor.run {
+                    let hud = HUDController()
+                    hud.model.remembersExpansion = false
+                    hud.model.phase = .recording
+                    hud.model.expanded = false
+                    hud.model.penAvailable = true
+                    hud.model.onAnnotate = { [weak hud] in hud?.model.inspecting.toggle() }
+                    hud.model.onStop = { [weak hud] in hud?.model.phase = .done }
+                    hud.show()
+                    return hud
+                }
+                func click(_ x: CGFloat) async throws {
+                    try await Task.sleep(nanoseconds: 300_000_000)
+                    await MainActor.run {
+                        guard let w = NSApp.windows.first(where: { $0.isVisible && $0.frame == hud.frame }) else { finish(1,"panel missing") }
+                        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                            let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: x,y: w.frame.height-50),
+                                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
+                                context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+                            w.sendEvent(event)
+                        }
+                    }
+                    try await Task.sleep(nanoseconds: 300_000_000)
+                }
+                let original = await MainActor.run { hud.frame }
+                try await click(60)
+                guard await MainActor.run(body: { hud.model.expanded && hud.frame.maxY == original.maxY }) else { finish(1,"details did not open in place") }
+                await MainActor.run { hud.model.rest = "Une transcription qui change pendant le survol et le clic." }
+                try await click(60)
+                guard await MainActor.run(body: { !hud.model.expanded && hud.frame == original }) else { finish(1,"details did not close in place") }
+                try await click(166)
+                guard await MainActor.run(body: { hud.model.inspecting }) else { finish(1,"pen action missing") }
+                try await click(273)
+                guard await MainActor.run(body: { hud.model.phase == .done }) else { finish(1,"stop action missing") }
+                print("Details opened and closed at the same point; pen and stop callbacks received.")
             case "--hud-live":
                 // Shows the real floating panel and fills it like a session would, to check its look and
                 // to catch freezes: a watchdog reports when the main thread stops answering.
@@ -110,6 +147,7 @@ if let command = arguments.first, command.hasPrefix("--") {
                     NSApplication.shared.setActivationPolicy(.accessory)
                     watchdog.start()
                     let hud = HUDController()
+                    hud.model.remembersExpansion = false
                     hud.model.reset()
                     hud.model.expanded = arguments.contains("expanded")
                     hud.model.penAvailable = arguments.contains("pen")
@@ -175,6 +213,12 @@ if let command = arguments.first, command.hasPrefix("--") {
                     }
                 }
                 try await Task.sleep(nanoseconds: 60_000_000_000)
+            case "--paste-provider-key":
+                let provider = SpeechSelection.provider
+                guard let value = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !value.isEmpty, !value.contains(where: { $0.isWhitespace }), KeyStore.save(value, for: provider)
+                else { finish(1, "Key unavailable") }
+                print(provider.name)
             case "--session-action":
                 guard arguments.count == 3 else { finish(2, "invalid arguments") }
                 let folder = URL(fileURLWithPath: arguments[2]).standardizedFileURL
@@ -293,6 +337,7 @@ if let command = arguments.first, command.hasPrefix("--") {
                     NSApplication.shared.setActivationPolicy(.accessory)
                     watchdog.start()
                     let hud = HUDController()
+                    hud.model.remembersExpansion = false
                     hud.model.reset()
                     hud.model.expanded = false
                     hud.model.rest = "Texte de test dans le panneau de Bulles."
@@ -509,7 +554,7 @@ if let command = arguments.first, command.hasPrefix("--") {
     }
     // Commands that show windows need the real application loop: without it, macOS does not
     // serve accessibility requests about those windows.
-    if ["--pen-check", "--self-check", "--hud-live", "--sessions-window", "--paste-check", "--hit-debug"].contains(command) {
+    if ["--pen-check", "--self-check", "--hud-controls-check", "--hud-live", "--sessions-window", "--paste-check", "--hit-debug"].contains(command) {
         NSApplication.shared.setActivationPolicy(.accessory)
         NSApplication.shared.run()
     }

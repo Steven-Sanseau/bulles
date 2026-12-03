@@ -11,15 +11,17 @@ import Ui
 import View
 
 Session : { folder : Str, title : Str, order : U64, video : Bool }
-Action : [Home, Library, ShowEdit, Moment(U64), More, Sync, Refresh, Select(U64), Page(U64), Edit(Str), Save, Record, Settings, Reveal, Play, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
+Action : [PasteKey, Dismiss, Home, Library, ShowEdit, Moment(U64), More, Sync, Refresh, Select(U64), Page(U64), Edit(Str), Save, Record, Settings, Reveal, Play, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
 MomentData : { speech : Str, file : Str, time : Str }
-Model : { home : Bool, resources : Str, editing : Bool, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), page : U64, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Check, Read, Write, Launch, Preferences, Folder, Movie, Copy(Str)] }
+Model : { home : Bool, resources : Str, editing : Bool, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), page : U64, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Check, Read, Write, Launch, Preferences, Folder, Movie, Copy(Str), Keychain] }
 
 tr = |m, key| m.strings.get(key) ?? key
 
 update : Model, Action -> Model
 update = |m, action| match action {
-	Home => { ..m, home: Bool.True }
+	PasteKey => { ..m, request: Keychain }
+    Dismiss => { ..m, more: Bool.False, confirming: Bool.False }
+    Home => { ..m, home: Bool.True }
     Library => { ..m, home: Bool.False }
     ShowEdit => { ..m, editing: Bool.True, more: Bool.False }
     More => { ..m, more: !m.more, confirming: Bool.False }
@@ -32,13 +34,13 @@ update = |m, action| match action {
 	Save => { ..m, request: Write }
 	Record => { ..m, request: Launch }
 	Settings => { ..m, request: Preferences }
-	Reveal => { ..m, request: Folder }
+	Reveal => { ..m, request: Folder, more: Bool.False }
 	Play => { ..m, request: Movie }
     CopyText => { ..m, request: Copy("text") }
-    CopyImages => { ..m, request: Copy("images") }
+    CopyImages => { ..m, request: Copy("images"), more: Bool.False }
     Trash => { ..m, confirming: Bool.True }
-    CancelTrash => { ..m, confirming: Bool.False }
-    ConfirmTrash => { ..m, request: Copy("trash"), confirming: Bool.False }
+    CancelTrash => { ..m, more: Bool.False, confirming: Bool.False }
+    ConfirmTrash => { ..m, request: Copy("trash"), more: Bool.False, confirming: Bool.False }
 }
 
 parse = |raw| {
@@ -57,7 +59,7 @@ parse = |raw| {
             if !digits.is_empty() and digits.all(|c| c >= 48 and c <= 57) {
                 $current = { ..$current, file: name.concat(".png") }
             }
-        } else if line != "" and !line.starts_with("- ") and !line.starts_with("[Lire la vidéo]") and !line.starts_with("> ") {
+        } else if line != "" and !line.starts_with("# Annotations vocales — ") and !line.starts_with("- ") and !line.starts_with("[Lire la vidéo]") and !line.starts_with("> ") {
             $current = { ..$current, speech: if $current.speech == "" line else $current.speech.concat(" ").concat(line) }
         }
     }
@@ -125,6 +127,14 @@ perform! = |model| {
 			ok = match result { Ok(output) => output.require_success().is_ok(), Err(_) => Bool.False }
 			{ ..m, notice: if (ok and model.request == Preferences) "" else if (ok) tr(m, "Confirmez la capture dans Bulles, puis cliquez sur Stylo dans le panneau flottant.") else tr(m, "Impossible d’ouvrir l’enregistreur.") }
 		}
+        Keychain => {
+            helper = Path.utf8(m.resources).join("Bulles.app/Contents/MacOS/Bulles").to_str() ?? ""
+            result = Cmd.new(OsStr.utf8(helper)).arg("--paste-provider-key").capture!()
+            { ..m, notice: match result {
+                Ok(provider) => tr(m,"Clé enregistrée dans le trousseau.").concat(" ").concat(provider.trim())
+                Err(_) => tr(m,"Copiez une clé API, puis réessayez.")
+            } }
+        }
         Copy(kind) => match m.sessions.get(m.selected) {
             Ok(s) => {
                 exe = Env.exe_path!() ?? Path.utf8("")
@@ -219,7 +229,7 @@ view = |m| {
         Component.fixed(31, side_link(tr(m,"Studio"),0x00000000,muted,Home)), space(4), Component.fixed(36, chip(tr(m, "Nouvelle capture"),ink,paper,Record)),
         space(20), Component.fixed(20, Component.row(0,[Component.fixed(8,Kit.space),Component.flex(1,text(tr(m,"Sessions"),13,muted))])),
     ].concat($links).append(Component.flex(1,Kit.space)).concat(pager).concat([ Component.fixed(1, Shadcn.separator),
-        Component.fixed(30, side_link(tr(m, "Actualiser"),0x00000000,muted,Refresh)), Component.fixed(30, side_link(tr(m, "Réglages de Bulles"),0x00000000,muted,Settings))])))
+        Component.fixed(30, side_link(tr(m, "Coller la clé API"),0x00000000,ink,PasteKey)), Component.fixed(30, side_link(tr(m, "Actualiser"),0x00000000,muted,Refresh)), Component.fixed(30, side_link(tr(m, "Réglages de Bulles"),0x00000000,muted,Settings))])))
     content = match m.sessions.get(m.selected) {
         Err(_) => Component.column(12, [
             Component.flex(1, Component.surface({ color: Theme.sunk, radius: 16, padding: 2 }, picture(m.resources.concat("/StudioArtwork.jpg")))),
@@ -231,9 +241,11 @@ view = |m| {
             n = m.moments.get(m.moment) ?? { speech: "", file: "", time: "" }
             header = Component.row(8, [Component.flex(1, aligned(tr(m, "Spécification"),30,ink,Bool.False)),
                 Component.fixed(114, chip(tr(m, if m.editing "Enregistrer" else "Modifier"),0xe8eae4ff,ink,if m.editing Save else ShowEdit)),
-                Component.fixed(46, chip("•••",0xe8eae4ff,ink,More))])
-            tools = if m.confirming [Component.fixed(36, Shadcn.button_group([action_button(tr(m, "Annuler"), Bool.False, CancelTrash), action_button(tr(m, "Mettre à la corbeille"), Bool.True, ConfirmTrash)]))]
-                else if m.more [Component.fixed(36, Shadcn.button_group([action_button(tr(m, "Voir les captures"), Bool.False, Reveal), action_button(tr(m, "Copier les images"), Bool.False, CopyImages), action_button(tr(m, "Mettre à la corbeille"), Bool.False, Trash)]))] else []
+                Component.fixed(42, Component.menu_anchor(Component.clickable(Component.surface({ color: 0xe8eae4ff,radius: 8,padding: 0 },Component.center(18,Component.column(0,[
+                    Component.flex(1,Kit.space),
+                    Component.fixed(4,Component.horizontal({ gap: 3,children: [0,1,2].map(|_| Component.surface({ color: ink,radius: 2,padding: 0 },Kit.space)) })),
+                    Component.flex(1,Kit.space),
+                ]))), More)))])
             display = if m.editing [Component.flex(1, Shadcn.textarea({ value: m.document, on_change: |v| Edit(v) }))]
                 else {
                     var $i = (m.moment // 4) * 4
@@ -257,23 +269,28 @@ view = |m| {
                         Component.fixed(22,aligned(tr(m,"Sans capture"),14,muted,Bool.False)),
                         Component.flex(1,text(next.speech,17,ink)),
                     ] else []
-                    transcript = Component.surface({ color: 0xfffffcff, radius: 12, padding: 12 },Component.column(8,[
+                    transcript = Component.surface({ color: if m.moments.len() == 1 and n.file == "" paper else 0xfffffcff, radius: 12, padding: if m.moments.len() == 1 and n.file == "" 0 else 12 },Component.column(8,[
                         Component.fixed(22,aligned(tr(m,"Transcription"),14,muted,Bool.False)),
                         Component.flex(2,text(n.speech,17,ink)),
                     ].concat(continuation)))
                     range = if m.moments.len() > 4 Component.row(5, [Component.fixed(32,chip("‹",0xe8eae4ff,ink,Moment(m.moment.minus_saturated(4)))),Component.fixed(32,chip("›",0xe8eae4ff,ink,Moment(U64.min(m.moment+4,m.moments.len()-1))))]) else Kit.space
-                    [
+                    (if m.moments.len() <= 1 [] else [
                         Component.fixed(28,Component.row(8,[Component.flex(1,text(tr(m,"Annotations"),15,muted)),Component.fixed(72,range)])),
                         Component.fixed(62,timeline),
-                        Component.flex(1,if n.file == "" transcript else Component.row(12,[Component.flex(1,shot),Component.flex(1,transcript)])),
-                    ]
+                    ]).append(Component.flex(1,if n.file == "" transcript else Component.row(12,[Component.flex(1,shot),Component.flex(1,transcript)])))
                 }
             foot = Component.row(8, [Component.fixed(156, chip(tr(m,"Copier le texte"),ink,paper,CopyText)), Component.fixed(150, if s.video chip(tr(m, "Lire la vidéo"),0xe8eae4ff,ink,Play) else Kit.space), Component.flex(1, Kit.space)])
-            Component.column(10, [Component.fixed(20, text(display_date(s.title), 13, muted)), Component.fixed(42, header)].concat(tools).concat(display).append(Component.fixed(38, foot)))
+            Component.column(10, [Component.fixed(20, text(display_date(s.title), 13, muted)), Component.fixed(42, header)].concat(display).append(Component.fixed(38, foot)))
         }
     }
     main = Component.surface({ color: paper, radius: 0, padding: 30 }, Component.column(8, [Component.flex(1,content)].concat(if m.notice == "" [] else [Component.fixed(20,text(m.notice,13,muted))])))
-    Component.listen(Component.themed(Component.row(0, if m.rtl [Component.flex(1,main),Component.fixed(230,rail)] else [Component.fixed(230,rail),Component.flex(1,main)])), "refresh", |_| Sync)
+    base = Component.row(0, if m.rtl [Component.flex(1,main),Component.fixed(230,rail)] else [Component.fixed(230,rail),Component.flex(1,main)])
+    has_images = m.moments.any(|note| note.file != "")
+    items = if m.confirming [side_link(tr(m,"Annuler"),paper,ink,CancelTrash),side_link(tr(m,"Mettre à la corbeille"),paper,accent,ConfirmTrash)]
+        else [side_link(tr(m, if has_images "Voir les captures" else "Ouvrir le dossier"),paper,ink,Reveal)].concat(if has_images [side_link(tr(m,"Copier les images"),paper,ink,CopyImages)] else []).append(side_link(tr(m,"Mettre à la corbeille"),paper,accent,Trash))
+    menu = Component.surface({ color: 0xc9ccc5ff,radius: 9,padding: 1 },Component.surface({ color: paper,radius: 8,padding: 4 }, Component.column(1,items.map(|c| Component.flex(1,c)))))
+    screen = if m.more Component.listen(Component.popup(base,menu,218,if items.len() == 2 82 else 118,Dismiss),"escape",|_| Dismiss) else base
+    Component.listen(Component.themed(screen), "refresh", |_| Sync)
 }
 main! = |args| {
 	home = Env.var_str!("HOME") ?? ""
