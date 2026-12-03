@@ -79,13 +79,14 @@ enum Capture {
                    width: rect.width * scale, height: rect.height * scale)
         }
 
-        if stroke.count > 1 {
-            context.setStrokeColor(CGColor(srgbRed: 1, green: 0.18, blue: 0.2, alpha: 1))
-            context.setLineWidth(3 * scale)
-            context.setLineCap(.round)
-            context.setLineJoin(.round)
-            context.addLines(between: stroke.map { CGPoint(x: $0.x * scale, y: CGFloat(height) - $0.y * scale) })
-            context.strokePath()
+        if !stroke.isEmpty {
+            context.saveGState()
+            context.translateBy(x: 0, y: CGFloat(height))
+            context.scaleBy(x: scale, y: -scale)
+            let ink = PenStroke()
+            stroke.forEach(ink.append)
+            ink.draw(in: context)
+            context.restoreGState()
         }
 
         var anchor = CGPoint(x: cursor.x * scale, y: CGFloat(height) - cursor.y * scale)

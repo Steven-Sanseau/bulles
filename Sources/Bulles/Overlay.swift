@@ -6,7 +6,8 @@ private final class PenPanel: NSPanel {
 }
 
 final class OverlayView: NSView {
-    var stroke: [CGPoint] = []
+    private var stroke: [CGPoint] = []
+    private var ink = PenStroke()
     var onStroke: (([CGPoint]) -> Void)?
     var onEscape: (() -> Void)?
     override var acceptsFirstResponder: Bool { onStroke != nil }
@@ -17,17 +18,28 @@ final class OverlayView: NSView {
     }
     override func mouseDown(with event: NSEvent) {
         guard onStroke != nil else { return }
-        stroke = [convert(event.locationInWindow, from: nil)]
+        let point = convert(event.locationInWindow, from: nil)
+        stroke = [point]
+        ink = PenStroke()
+        ink.append(point)
         needsDisplay = true
     }
     override func mouseDragged(with event: NSEvent) {
         guard !stroke.isEmpty else { return }
-        stroke.append(convert(event.locationInWindow, from: nil))
-        needsDisplay = true
+        let point = convert(event.locationInWindow, from: nil)
+        let last = stroke[stroke.count - 1]
+        let before = stroke.dropLast().last ?? last
+        ink.append(point)
+        stroke.append(point)
+        let dirty = CGRect(origin: before, size: .zero).union(CGRect(origin: last, size: .zero))
+            .union(CGRect(origin: point, size: .zero)).insetBy(dx: -4, dy: -4)
+        setNeedsDisplay(dirty)
     }
     override func mouseUp(with event: NSEvent) {
         guard let window, let onStroke, !stroke.isEmpty else { return }
-        stroke.append(convert(event.locationInWindow, from: nil))
+        let end = convert(event.locationInWindow, from: nil)
+        stroke.append(end)
+        ink.append(end)
         let top = NSScreen.screens.first?.frame.maxY ?? 0
         onStroke(stroke.map {
             let global = window.convertPoint(toScreen: convert($0, to: nil))
@@ -46,15 +58,8 @@ final class OverlayView: NSView {
     static let accent = NSColor(calibratedRed: 1.0, green: 0.35, blue: 0.2, alpha: 1)
 
     override func draw(_ dirtyRect: NSRect) {
-        if let first = stroke.first {
-            let path = NSBezierPath()
-            path.move(to: first)
-            stroke.dropFirst().forEach { path.line(to: $0) }
-            path.lineWidth = 3
-            path.lineCapStyle = .round
-            path.lineJoinStyle = .round
-            NSColor.systemRed.setStroke()
-            path.stroke()
+        if !stroke.isEmpty, let context = NSGraphicsContext.current?.cgContext {
+            ink.draw(in: context)
             return
         }
         guard let highlight, highlight.intersects(bounds) else { return }
