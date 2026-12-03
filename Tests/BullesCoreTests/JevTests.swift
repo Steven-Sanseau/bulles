@@ -1,3 +1,4 @@
+import ImageIO
 import Foundation
 import XCTest
 @testable import BullesCore
@@ -21,7 +22,17 @@ final class JevTests: XCTestCase {
                 }
             }
             let payload = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
-            XCTAssertEqual((payload?["assets"] as? [String: Any])?.count, 2)
+            let assets = payload?["assets"] as? [String: [String: String]]
+            XCTAssertEqual(assets?.count, 2)
+            for asset in assets?.values ?? [:].values {
+                guard let encoded = asset["data_base64"], let bytes = Data(base64Encoded: encoded),
+                      let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+                      let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+                    XCTFail("Missing JPEG"); return
+                }
+                XCTAssertEqual(image.width, 280)
+                XCTAssertEqual(image.height, 280)
+            }
             XCTAssertEqual((payload?["state"] as? [String: String])?["remark"], "Où est le stylo ?")
             let answer = #"{"answers":{"target":{"choice":"capture_2","confidence":0.98},"intent":{"choice":"question","confidence":0.99}}}"#
             client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
