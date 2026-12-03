@@ -5,7 +5,8 @@ import Carbon.HIToolbox
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private var movieStart: Task<SpecMovie, Error>?
+    private var movie: SpecMovie?
+    private var starting = false
     private var videoSpec = false
     private var stroke: [CGPoint] = []
     private let capture = AudioCapture()
@@ -142,7 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Recording
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard urls.contains(where: { $0.absoluteString == "bulles://video-spec" }), !capture.isRecording, !processing else { return }
+        guard urls.contains(where: { $0.absoluteString == "bulles://video-spec" }), !capture.isRecording, !processing, !starting else { return }
         let alert = NSAlert()
         alert.messageText = "Enregistrer une spécification vidéo ?"
         alert.informativeText = "Bulles enregistre l’écran sous le pointeur et le micro. Pendant la capture, choisissez Annoter puis tracez en rouge."
@@ -153,7 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func startVideoSpec() {
-        guard !capture.isRecording, !processing else { return }
+        guard !capture.isRecording, !processing, !starting else { return }
         videoSpec = true
         startRecording { [weak self] started in if !started { self?.videoSpec = false } }
     }
@@ -167,49 +168,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func startRecording(_ completion: @escaping (Bool) -> Void) {
-        guard !processing, !capture.isRecording else {
-            completion(false)
-            return
-        }
-        AVCaptureDevice.requestAccess(for: .audio) { granted in
-            DispatchQueue.main.async {
-                guard granted else {
-                    self.lastError = "Micro refusé : autorise Bulles dans les réglages."
-                    self.settings.show()
-                    completion(false)
-                    return
+        guard !starting, !processing, !capture.isRecording else { completion(false); return }
+        starting = true
+        panelGeneration += 1
+        hud.model.reset()
+        hud.model.phase = .preparing
+        hud.show()
+        Task { @MainActor in
+            defer { starting = false }
+            do {
+                guard await AVCaptureDevice.requestAccess(for: .audio) else {
+                    throw NSError(domain: "Bulles", code: 1, userInfo: [NSLocalizedDescriptionKey: "Autorisez le microphone dans Réglages Système → Confidentialité et sécurité."])
                 }
-                if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
+                if videoSpec && !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
+                    throw NSError(domain: "Bulles", code: 2, userInfo: [NSLocalizedDescriptionKey: "Autorisez l’enregistrement de l’écran dans Réglages Système → Confidentialité et sécurité, puis relancez Bulles Studio."])
+                }
                 let formatter = DateFormatter()
-                formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
-                let dir = self.sessionsRoot.appendingPathComponent(formatter.string(from: Date()))
-                self.startLiveTranscription()
-                do {
-                    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                    try self.capture.start(to: dir.appendingPathComponent("audio.wav"))
-                } catch {
-                    self.stream?.cancel()
-                    self.stream = nil
-                    self.lastError = error.localizedDescription
-                    completion(false)
-                    return
+                formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss-SSS"
+                let dir = sessionsRoot.appendingPathComponent(formatter.string(from: Date()))
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                if videoSpec {
+                    let recorder = SpecMovie()
+                    try await recorder.start(at: dir.appendingPathComponent("ecran.mov"))
+                    movie = recorder
                 }
-                if self.videoSpec {
-                    self.movieStart = Task {
-                        let movie = SpecMovie()
-                        try await movie.start(at: dir.appendingPathComponent("ecran.mov"))
-                        return movie
-                    }
-                }
-                self.sessionDir = dir
-                self.startedAt = Date()
-                self.annotations = []
-                self.pending = []
-                self.lastError = nil
-                self.clock = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.refreshStatus() }
-                self.refreshStatus()
-                self.hud.show()
+                startLiveTranscription()
+                try capture.start(to: dir.appendingPathComponent("audio.wav"))
+                sessionDir = dir
+                startedAt = Date()
+                annotations = []
+                pending = []
+                lastError = nil
+                hud.model.phase = .recording
+                clock = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.refreshStatus() }
+                refreshStatus()
+                hud.show()
                 completion(true)
+            } catch {
+                stream?.cancel()
+                stream = nil
+                if let recorder = movie { try? await recorder.stop() }
+                movie = nil
+                lastError = error.localizedDescription
+                hud.model.phase = .done
+                hud.model.notice = "Enregistrement impossible"
+                hud.model.warning = error.localizedDescription
+                hud.show()
+                completion(false)
             }
         }
     }
@@ -217,8 +222,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Opens the live transcription and connects it to the microphone and to the panel.
     private func startLiveTranscription() {
         liveWords = []
-        panelGeneration += 1
-        hud.model.reset()
         hud.model.recordShortcut = ShortcutAction.record.shortcut.display
         hud.model.annotateShortcut = ShortcutAction.annotate.shortcut.display
         hud.feed.clear()
@@ -281,15 +284,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let stream = self.stream
         let language = UserDefaults.standard.string(forKey: "language") ?? "auto"
         Task { @MainActor in
-            if let start = self.movieStart {
-                do { let movie = try await start.value; try await movie.stop() }
+            if let movie = self.movie {
+                do { try await movie.stop() }
                 catch { self.hud.model.warning = "Vidéo indisponible : \(error.localizedDescription)" }
             }
-            self.movieStart = nil
+            self.movie = nil
             self.videoSpec = false
             for task in tasks { await task.value }
             var session = Session(startedAt: started, durationMs: duration, annotations: self.annotations)
-            if let words = await stream?.finish() {
+            if let words = await stream?.finish(), !words.isEmpty {
                 // The live transcript is complete: what was on screen is what gets exported.
                 Pipeline.apply(words, to: &session)
             } else {

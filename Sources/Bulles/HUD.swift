@@ -5,7 +5,7 @@ import SwiftUI
 
 /// What the floating panel shows during a recording.
 final class HUDModel: ObservableObject {
-    enum Phase { case recording, finishing, done }
+    enum Phase { case preparing, recording, finishing, done }
     enum Live { case connecting, live, offline }
 
     struct Bubble: Identifiable {
@@ -183,6 +183,9 @@ struct HUDView: View {
                     iconButton("stop.fill", "Arrêter et copier (\(model.recordShortcut))", prominent: true) { model.onStop() }
                     iconButton("chevron.down", "Afficher les bulles et les captures") { model.expanded = true }
                     iconButton("eye.slash", "Masquer le panneau : l'enregistrement continue") { model.onHide() }
+                case .preparing:
+                    ProgressView().controlSize(.small)
+                    Text("Préparation de la capture…")
                 case .finishing:
                     ProgressView().controlSize(.small)
                     Text("Finalisation…").font(.system(size: 13, weight: .semibold))
@@ -255,6 +258,9 @@ struct HUDView: View {
                 case .recording:
                     Circle().fill(Color.red).frame(width: 9, height: 9).opacity(model.blink ? 1 : 0.3)
                     Text("Enregistrement").font(.system(size: 16, weight: .semibold))
+                case .preparing:
+                    ProgressView().controlSize(.small)
+                    Text("Préparation de la capture…")
                 case .finishing:
                     ProgressView().controlSize(.small)
                     Text("Finalisation…").font(.system(size: 16, weight: .semibold))
@@ -372,6 +378,8 @@ struct HUDView: View {
                     .buttonStyle(PillButtonStyle())
                     .help("Choisir un élément à l'écran (\(model.annotateShortcut))")
                 Spacer()
+            case .preparing:
+                EmptyView()
             case .finishing:
                 Text("Dernières phrases en cours de transcription…").font(.system(size: 12)).foregroundStyle(.secondary)
                 Spacer()

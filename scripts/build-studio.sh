@@ -8,4 +8,9 @@ ROC_UI_MATERIAL=sidebar "$kit/build-app" "$root/Studio/Main.roc" "$studio" app.b
 ditto "$root/build/Bulles.app" "$studio/Contents/Resources/Bulles.app"
 cp "$root/Resources/AppIcon.icns" "$studio/Contents/Resources/"
 plutil -insert CFBundleIconFile -string AppIcon "$studio/Contents/Info.plist"
-codesign --force --sign - "$studio"
+# macOS attributes microphone access by the embedded recorder to the enclosing app.
+usage=$(plutil -extract NSMicrophoneUsageDescription raw "$root/Resources/Info.plist")
+plutil -insert NSMicrophoneUsageDescription -string "$usage" "$studio/Contents/Info.plist"
+identity=${BULLES_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')}
+codesign --force --sign "${identity:--}" "$studio"
+codesign --verify --deep --strict "$studio"
