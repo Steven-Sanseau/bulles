@@ -5,16 +5,18 @@ import Foundation
 /// What happens after a recording stops: transcribe, attach the speech to the bubbles, write the files.
 enum Pipeline {
     struct MissingKey: LocalizedError {
-        var errorDescription: String? { "Clé AssemblyAI introuvable. Ajoute-la depuis le menu « Clé AssemblyAI… »." }
+        let provider: SpeechProvider
+        var errorDescription: String? { "Ajoute ta clé " + provider.name + " dans le menu de Bulles." }
     }
 
-    /// - Parameter language: "auto", or a language code such as "fr".
-    static func transcribe(audio: URL, language: String) async throws -> AssemblyAI.Transcript {
-        guard let key = KeyStore.key() else { throw MissingKey() }
-        var client = AssemblyAI(key: key)
-        if let base = UserDefaults.standard.string(forKey: "assemblyBase").flatMap(URL.init(string:)) {
-            client = AssemblyAI(key: key, base: base)
+    static func transcribe(audio: URL, language: String, selection: SpeechSelection? = nil) async throws -> SpeechTranscript {
+        let selection = selection ?? SpeechSelection(language: language)
+        if selection.provider != .assemblyai {
+            return try await FileSpeechStream.transcribe(file: audio, client: selection.client(), language: selection.language)
         }
+        guard let key = KeyStore.key(for: .assemblyai) else { throw MissingKey(provider: .assemblyai) }
+        let configuredBase = UserDefaults.standard.string(forKey: "assemblyBase").flatMap(URL.init(string:))
+        let client = configuredBase.map { AssemblyAI(key: key, base: $0) } ?? AssemblyAI(key: key)
         guard language == "auto" else {
             return try await client.transcribe(file: audio, language: language)
         }

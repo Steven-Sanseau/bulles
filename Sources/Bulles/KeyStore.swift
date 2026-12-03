@@ -1,39 +1,39 @@
+import BullesCore
 import Foundation
 import Security
 
-/// Finds the AssemblyAI key without ever writing it to the project or to the preferences:
-/// the environment first, then the macOS Keychain, then a key file whose path is in the preferences.
+/// Credentials are scoped to the provider. Existing AssemblyAI key-file installs remain usable.
 enum KeyStore {
-    private static let service = "app.bulles.assemblyai"
     private static let account = "api-key"
 
-    static func key() -> String? {
-        if let key = clean(ProcessInfo.processInfo.environment["ASSEMBLYAI_API_KEY"]) { return key }
-        if let key = readKeychain() { return key }
-        if let path = UserDefaults.standard.string(forKey: "assemblyKeyFile") {
+    static func key(for provider: SpeechProvider = .assemblyai) -> String? {
+        if let key = clean(ProcessInfo.processInfo.environment[provider.environmentKey]) { return key }
+        if let key = readKeychain(provider) { return key }
+        if provider == .assemblyai, let path = UserDefaults.standard.string(forKey: "assemblyKeyFile") {
             return clean(try? String(contentsOfFile: path, encoding: .utf8))
         }
         return nil
     }
 
     @discardableResult
-    static func save(_ key: String) -> Bool {
+    static func save(_ key: String, for provider: SpeechProvider) -> Bool {
         guard let data = clean(key)?.data(using: .utf8) else { return false }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
+            kSecAttrService as String: "app.bulles." + provider.rawValue,
             kSecAttrAccount as String: account,
         ]
-        SecItemDelete(query as CFDictionary)
+        let update = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if update != errSecItemNotFound { return update == errSecSuccess }
         var item = query
         item[kSecValueData as String] = data
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 
-    private static func readKeychain() -> String? {
+    private static func readKeychain(_ provider: SpeechProvider) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
+            kSecAttrService as String: "app.bulles." + provider.rawValue,
             kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,

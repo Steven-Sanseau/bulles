@@ -233,6 +233,7 @@ final class SettingsModel: ObservableObject {
 
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
+    @AppStorage("speechProvider") private var providerID = SpeechSelection.provider.rawValue
     @AppStorage("zoom") private var zoom = 2.0
     @AppStorage("language") private var language = "auto"
     @AppStorage("pasteImagesToo") private var pasteImagesToo = true
@@ -291,6 +292,12 @@ struct SettingsView: View {
                         Text("Zoom de la capture")
                         Slider(value: $zoom, in: 1...4, step: 0.5)
                         Text("× " + String(format: "%.1f", zoom)).monospacedDigit().frame(width: 44, alignment: .trailing)
+                    }
+                    Picker("Transcription", selection: $providerID) {
+                        ForEach(SpeechProvider.allCases, id: \.rawValue) { Text($0.name).tag($0.rawValue) }
+                    }
+                    if let provider = SpeechProvider(rawValue: providerID) {
+                        ProviderSettings(provider: provider).id(provider)
                     }
                     Picker("Langue parlée", selection: $language) {
                         Text("Détection automatique").tag("auto")
@@ -358,5 +365,29 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     func windowDidResignKey(_ notification: Notification) {
         model.endRecording()
+    }
+}
+
+private struct ProviderSettings: View {
+    let provider: SpeechProvider
+    @AppStorage private var model: String
+    @State private var key = ""
+    @State private var status = ""
+    init(provider: SpeechProvider) {
+        self.provider = provider
+        _model = AppStorage(wrappedValue: provider.defaultModel, "speechModel." + provider.rawValue)
+    }
+    var body: some View {
+        if !provider.defaultModel.isEmpty { TextField("Modèle", text: $model, prompt: Text(provider.defaultModel)) }
+        HStack {
+            SecureField("Clé " + provider.name, text: $key)
+            Button("Enregistrer") {
+                if KeyStore.save(key, for: provider) {
+                    key = ""
+                    status = "Clé enregistrée dans le trousseau."
+                } else { status = "Échec de l’enregistrement." }
+            }.disabled(key.isEmpty)
+        }
+        if !status.isEmpty { Text(status).font(.caption) }
     }
 }

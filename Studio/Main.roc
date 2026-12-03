@@ -9,8 +9,8 @@ import Kit
 import Theme
 
 Session : { folder : Str, title : Str, order : U64, video : Bool }
-Action : [Sync, Refresh, Select(U64), Page(U64), Edit(Str), Save, Record, Reveal, Play]
-Model : { root : Str, sessions : List(Session), page : U64, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Check, Read, Write, Launch, Folder, Movie] }
+Action : [Sync, Refresh, Select(U64), Page(U64), Edit(Str), Save, Record, Settings, Reveal, Play]
+Model : { root : Str, sessions : List(Session), page : U64, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Check, Read, Write, Launch, Preferences, Folder, Movie] }
 
 update : Model, Action -> Model
 update = |m, action| match action {
@@ -21,6 +21,7 @@ update = |m, action| match action {
 	Edit(value) => { ..m, document: value }
 	Save => { ..m, request: Write }
 	Record => { ..m, request: Launch }
+	Settings => { ..m, request: Preferences }
 	Reveal => { ..m, request: Folder }
 	Play => { ..m, request: Movie }
 }
@@ -67,12 +68,13 @@ perform! = |model| {
 			}
 			Err(_) => m
 		}
-		Launch => {
+		Launch | Preferences => {
 			exe = Env.exe_path!() ?? Path.utf8("")
 			recorder = (exe.parent() ?? exe).join("Bulles.app").to_str() ?? ""
-			result = Cmd.new("/usr/bin/open").args(["-a", OsStr.utf8(recorder), "bulles://video-spec"]).run!()
+			route = if (model.request == Preferences) "bulles://settings" else "bulles://video-spec"
+			result = Cmd.new("/usr/bin/open").args(["-a", OsStr.utf8(recorder), OsStr.utf8(route)]).run!()
 			ok = match result { Ok(output) => output.require_success().is_ok(), Err(_) => Bool.False }
-			{ ..m, notice: if (ok) "Confirmez la capture dans Bulles, puis cliquez sur Stylo dans le panneau flottant." else "Impossible d’ouvrir l’enregistreur." }
+			{ ..m, notice: if (ok and model.request == Preferences) "" else if (ok) "Confirmez la capture dans Bulles, puis cliquez sur Stylo dans le panneau flottant." else "Impossible d’ouvrir l’enregistreur." }
 		}
 		Folder | Movie => match m.sessions.get(m.selected) {
 			Ok(s) => {
@@ -98,6 +100,7 @@ view = |m| {
 	pager = if (pages > 1) [Shadcn.pagination({ page: m.page, pages, on_page: |n| Page(n) })] else []
 	rail = Shadcn.sidebar(Component.vertical({ gap: 12, children: [
 		Kit.heading("Bulles"), Kit.button({ label: "Nouvelle capture", primary: Bool.True, on_press: Record }),
+		Kit.button({ label: "Réglages de transcription", primary: Bool.False, on_press: Settings }),
 		Shadcn.separator, Kit.caption("Sessions"),
 	].concat($links).concat(pager).append(Kit.button({ label: "Actualiser", primary: Bool.False, on_press: Refresh })) }))
 	content = match m.sessions.get(m.selected) {

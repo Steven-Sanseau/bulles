@@ -41,16 +41,19 @@ if let command = arguments.first, command.hasPrefix("--") {
                 print(MarkdownExporter.render(session, folder: audio.deletingLastPathComponent()))
             case "--stream":
                 // Sends a 16 kHz mono 16-bit WAV at real-time pace and prints what the service answers.
-                guard arguments.count >= 2, let key = KeyStore.key() else { finish(2, "usage: --stream <wav> [language|auto] (needs the key)") }
+                guard arguments.count >= 2 else { finish(2, "usage: --stream <wav> [language|auto] (needs the key)") }
                 let pcm = try Data(contentsOf: URL(fileURLWithPath: arguments[1])).dropFirst(44)
                 let language = arguments.count >= 3 && arguments[2] != "auto" ? arguments[2] : nil
-                let stream = AssemblyAIStream(key: key, language: language)
-                stream.onRaw = { print(String($0.prefix(Int(ProcessInfo.processInfo.environment["RAW_WIDTH"] ?? "300") ?? 300))) }
+                let selection = SpeechSelection(language: language ?? "auto")
+                guard let key = KeyStore.key(for: selection.provider) else { throw Pipeline.MissingKey(provider: selection.provider) }
+                let stream = selection.stream(key: key)
+                stream.onWords = { print(Segmenter.text($0)) }
+                (stream as? AssemblyAIStream)?.onRaw = { print(String($0.prefix(Int(ProcessInfo.processInfo.environment["RAW_WIDTH"] ?? "300") ?? 300))) }
                 stream.onState = { print("state: \($0)") }
                 // Extra arguments are click times in ms: print how the bubbles fill up as words arrive.
                 let clicks = arguments.dropFirst(3).compactMap { Int($0) }
                 if !clicks.isEmpty {
-                    stream.onRaw = nil
+                    (stream as? AssemblyAIStream)?.onRaw = nil
                     let started = Date()
                     var last = ""
                     stream.onWords = { words in
@@ -73,7 +76,7 @@ if let command = arguments.first, command.hasPrefix("--") {
                     stream.send(Data(count: 3200))
                     try await Task.sleep(nanoseconds: 100_000_000)
                 }
-                let words = await stream.finish()
+                let words = await stream.finish(timeout: 8)
                 print("final: \(words.map { Segmenter.text($0) } ?? "<stream failed>")")
                 print("times: \(words?.map { "\($0.text)@\($0.start)" }.joined(separator: " ") ?? "")")
             case "--mic":

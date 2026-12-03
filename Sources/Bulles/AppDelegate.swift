@@ -32,7 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var processing = false
     private var clock: Timer?
     /// Live transcription of the current session, and the words it has heard so far.
-    private var stream: AssemblyAIStream?
+    private var stream: LiveSpeech?
+    private var recordingSpeech: SpeechSelection?
     private var liveWords: [Word] = []
 
     // Annotation mode.
@@ -131,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Recording
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        if urls.contains(where: { $0.absoluteString == "bulles://settings" }) { settings.show(); return }
         guard urls.contains(where: { $0.absoluteString == "bulles://video-spec" }), !capture.isRecording, !processing, !starting else { return }
         let alert = NSAlert()
         alert.messageText = "Enregistrer une spécification vidéo ?"
@@ -220,15 +222,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hud.feed.clear()
         capture.onSpectrum = { [weak self] bands in self?.hud.feed.push(bands) }
 
-        guard let key = KeyStore.key() else {
+        let language = UserDefaults.standard.string(forKey: "language") ?? "auto"
+        let selection = SpeechSelection(language: language)
+        recordingSpeech = selection
+        guard let key = KeyStore.key(for: selection.provider) else {
             stream = nil
             capture.onChunk = nil
             hud.model.live = .offline
-            hud.model.warning = "Clé AssemblyAI introuvable : pas de transcription. Ajoute-la depuis le menu."
+            hud.model.warning = Pipeline.MissingKey(provider: selection.provider).localizedDescription
             return
         }
-        let language = UserDefaults.standard.string(forKey: "language") ?? "auto"
-        let stream = AssemblyAIStream(key: key, language: language == "auto" ? nil : language)
+        let stream = selection.stream(key: key)
         stream.onWords = { [weak self, weak stream] words in
             guard let self, self.stream === stream else { return }
             self.liveWords = words
@@ -275,7 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let tasks = pending
         pending = []
         let stream = self.stream
-        let language = UserDefaults.standard.string(forKey: "language") ?? "auto"
+        let selection = recordingSpeech
         Task { @MainActor in
             if let movie = self.movie {
                 do { try await movie.stop() }
@@ -285,12 +289,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.videoSpec = false
             for task in tasks { await task.value }
             var session = Session(startedAt: started, durationMs: duration, annotations: self.annotations)
-            if let words = await stream?.finish(), !words.isEmpty {
+            if let words = await stream?.finish(timeout: 8), (!words.isEmpty || stream is FileSpeechStream) {
                 // The live transcript is complete: what was on screen is what gets exported.
                 Pipeline.apply(words, to: &session)
             } else {
                 do {
-                    let transcript = try await Pipeline.transcribe(audio: dir.appendingPathComponent("audio.wav"), language: language)
+                    let transcript = try await Pipeline.transcribe(audio: dir.appendingPathComponent("audio.wav"), language: selection?.language ?? "auto", selection: selection)
                     Pipeline.apply(transcript.words, language: transcript.language, to: &session)
                 } catch {
                     session.transcriptionError = error.localizedDescription
@@ -604,7 +608,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         settings.model.refresh()
         add((settings.model.allGranted ? "" : "⚠︎ Autorisations manquantes — ") + "Réglages…", #selector(openSettingsWindow))
-        add(mark(KeyStore.key() != nil) + " Clé AssemblyAI…", #selector(askForKey))
+        add(mark(KeyStore.key(for: SpeechSelection.provider) != nil) + " Clé " + SpeechSelection.provider.name + "…", #selector(askForKey))
         menu.addItem(.separator())
         add("Quitter Bulles", #selector(quit))
     }
@@ -651,7 +655,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func askForKey() {
         let alert = NSAlert()
-        alert.messageText = "Clé API AssemblyAI"
+        let provider = SpeechSelection.provider
+        alert.messageText = "Clé API " + provider.name
         alert.informativeText = "Elle est conservée dans le trousseau de macOS."
         let field = NSSecureTextField(frame: CGRect(x: 0, y: 0, width: 320, height: 24))
         alert.accessoryView = field
@@ -660,7 +665,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.window.initialFirstResponder = field
         NSApp.activate(ignoringOtherApps: true)
         if alert.runModal() == .alertFirstButtonReturn, !field.stringValue.isEmpty {
-            if !KeyStore.save(field.stringValue) { lastError = "La clé n'a pas pu être enregistrée dans le trousseau." }
+            if !KeyStore.save(field.stringValue, for: provider) { lastError = "La clé n'a pas pu être enregistrée dans le trousseau." }
         }
     }
 

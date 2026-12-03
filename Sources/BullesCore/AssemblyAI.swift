@@ -2,11 +2,7 @@ import Foundation
 
 /// Pre-recorded transcription with AssemblyAI: upload the file, submit a job, poll for the result.
 public struct AssemblyAI {
-    public struct Transcript {
-        public let text: String
-        public let words: [Word]
-        public let language: String?
-    }
+    public typealias Transcript = SpeechTranscript
 
     public enum Failure: LocalizedError {
         case http(Int, String)
