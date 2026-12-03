@@ -104,6 +104,12 @@ final class HUDController {
                       case "expand": self.model.expanded.toggle(); self.updateContent()
                       case "hide": self.hide()
                       case "sessions": self.model.onShowSessions()
+                      case let command where command.hasPrefix("height "):
+                          if let h = Double(command.dropFirst(7)), h.isFinite, let panel = self.panel {
+                              let f = panel.frame
+                              let height = max(68,min(400,ceil(h)))
+                              if height != f.height { panel.setFrame(CGRect(x:f.minX,y:f.maxY-height,width:f.width,height:height),display:true) }
+                          }
                       default: break
                       }
                   }) else { return }
@@ -185,15 +191,14 @@ final class HUDController {
             let value: Float = index < feed.bands.count && CACurrentMediaTime() - feed.updatedAt < 0.4 ? feed.bands[index] : 0
             return String(Int(2 + min(1, max(0, value)) * 13))
         }.joined(separator: ",")
+        let previews = model.bubbles.reversed().compactMap { $0.captureFailed ? nil : $0.imageURL?.path }.prefix(3).reversed()
         let fields = ["hud", String(describing: model.phase), String(format: "%d:%02d", model.seconds / 60, model.seconds % 60),
                       status, model.warning ?? Segmenter.tail(model.liveText, limit: model.expanded ? 220 : 80),
                       model.inspecting ? "on" : "", model.penAvailable ? "on" : "", model.expanded ? "on" : "", levels]
+            + [String(previews.count)] + Array(previews)
             + model.bubbles.suffix(3).map { "#\($0.id)  " + $0.text }
         guard previous != fields else { return }
         previous = fields
-        let height: CGFloat = model.expanded ? 292 : 130
-        let f = panel.frame
-        if f.height != height { panel.setFrame(CGRect(x: f.minX, y: f.maxY-height, width: f.width, height: height), display: true) }
         surface.update(fields)
     }
 }

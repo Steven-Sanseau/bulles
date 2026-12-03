@@ -244,6 +244,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var protected = false
     private var loadedProvider: SpeechProvider?
     private var storedKey = ""
+    private var keyLength = 0
 
     // Replace the rendering surface before capture starts so no queued clear-text frame can reappear.
     func protectCredentials(_ enabled: Bool) {
@@ -296,11 +297,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                       model.message ?? "", ""]
         fields += [model.accessibility, model.screen, model.microphone].map { t($0 ? "Autorisé" : "Autoriser…") }
         for action in ShortcutAction.allCases { fields += [action.title, model.recordingAction == action ? t("Tape le raccourci…") : action.shortcut.display] }
-        if !protected && loadedProvider != provider {
-            storedKey = KeyStore.key(for: provider) ?? ""
+        if loadedProvider != provider {
+            let value = KeyStore.key(for: provider) ?? ""
+            keyLength = value.utf8.count
+            storedKey = protected ? "" : value
             loadedProvider = provider
         }
-        fields += [protected ? "protected" : "", protected ? "" : storedKey]
+        fields += [protected ? "protected" : "", protected ? "" : storedKey, String(keyLength)]
         window?.title = t("Réglages de Bulles")
         guard fields != previous else { return }
         previous = fields

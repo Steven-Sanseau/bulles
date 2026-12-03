@@ -120,17 +120,27 @@ if let command = arguments.first, command.hasPrefix("--") {
                     }
                     try await Task.sleep(nanoseconds: 300_000_000)
                 }
+                try await Task.sleep(nanoseconds: 300_000_000)
                 let original = await MainActor.run { hud.frame }
                 try await click(60)
                 guard await MainActor.run(body: { hud.model.expanded && hud.frame.maxY == original.maxY }) else { finish(1,"details did not open in place") }
                 await MainActor.run { hud.model.rest = "Une transcription qui change pendant le survol et le clic." }
                 try await click(60)
-                guard await MainActor.run(body: { !hud.model.expanded && hud.frame == original }) else { finish(1,"details did not close in place") }
+                guard await MainActor.run(body: { !hud.model.expanded && hud.frame.maxY == original.maxY && hud.frame.height > original.height }) else { finish(1,"details did not close in place") }
+                let spoken = await MainActor.run { hud.frame }
+                await MainActor.run {
+                    hud.model.bubbles.append(HUDModel.Bubble(id: 1,label: "Preview",imageURL: Bundle.main.url(forResource: "AppIcon",withExtension: "icns")))
+                }
+                try await Task.sleep(nanoseconds: 450_000_000)
+                guard await MainActor.run(body: { hud.frame.height == spoken.height + 56 && hud.frame.maxY == original.maxY }) else { finish(1,"preview did not enlarge panel") }
+                await MainActor.run { hud.model.bubbles.removeAll(); hud.model.rest = "" }
+                try await Task.sleep(nanoseconds: 450_000_000)
+                guard await MainActor.run(body: { hud.frame == original }) else { finish(1,"empty panel did not shrink") }
                 try await click(166)
                 guard await MainActor.run(body: { hud.model.inspecting }) else { finish(1,"pen action missing") }
                 try await click(273)
                 guard await MainActor.run(body: { hud.model.phase == .done }) else { finish(1,"stop action missing") }
-                print("Details opened and closed at the same point; pen and stop callbacks received.")
+                print("Speech and thumbnail resized the anchored panel; clearing them restored its original frame. Details, pen and stop callbacks received.")
             case "--hud-live":
                 // Shows the real floating panel and fills it like a session would, to check its look and
                 // to catch freezes: a watchdog reports when the main thread stops answering.
