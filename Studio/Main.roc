@@ -14,9 +14,9 @@ import Readout
 import I18n
 
 Session : { folder : Str, title : Str, order : U64, video : Bool, markers : List(Str) }
-Action : [Language(Str), Dismiss, Home, Library, Seek(U64), Moment(U64), More, Sync(Str), Refresh, Select(U64), Scroll(F32), Height(F32), Width(F32), Section(Str), VideoAction(Str), VideoSeek(U64), Record, Settings, Reveal, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
+Action : [Language(Str), Dismiss, Home, Library, Seek(U64), Moment(U64), More, Sync(Str), Select(U64), Scroll(F32), Height(F32), Width(F32), Section(Str), VideoAction(Str), VideoSeek(U64), Record, Settings, Reveal, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
 MomentData : { speech : Str, file : Str, time : Str }
-Model : { initials : Str, table : Str, home : Bool, resources : Str, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, width : F32, section : Str, revision : U64, video_command : Str, selected : U64, notice : Str, request : [Idle, Load, Check, Added(List(Str)), Read, Launch, Preferences, Folder, Copy(Str)] }
+Model : { table : Str, home : Bool, resources : Str, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, width : F32, section : Str, revision : U64, video_command : Str, selected : U64, notice : Str, request : [Idle, Load, Check, Added(List(Str)), Read, Launch, Preferences, Folder, Copy(Str)] }
 
 tr = |m, key| m.strings.get(key) ?? key
 
@@ -31,7 +31,6 @@ update = |m, action| match action {
     Seek(i) => { ..m, moment:i, section:"shots" }
     Moment(i) => { ..m, moment: i }
 	Sync(names) => { ..m, request: if names.is_empty() Check else Added(names.split_on(",")) }
-	Refresh => { ..m, request: Load }
 	Select(n) => { ..m, selected: n, home: Bool.False, confirming: Bool.False, request: Read }
     Scroll(offset) => { ..m, offset }
     Width(width) => { ..m,width }
@@ -188,7 +187,7 @@ landing = |m| {
         ])),Select(0))
         Err(_) => Kit.space
     }
-    top = Component.row(Tokens.space.two,[Component.fixed(36,picture(m.resources.concat("/AppIcon.icns"))),Component.flex(1,aligned("Bulles Studio",22,ink,Bool.False)),Component.fixed(88,chip(tr(m,"Sessions"),Library)),Component.fixed(36,settings_button(m)),Component.fixed(32,Shadcn.avatar(m.initials))])
+    top = Component.row(Tokens.space.two,[Component.fixed(36,picture(m.resources.concat("/AppIcon.icns"))),Component.flex(1,aligned("Bulles Studio",22,ink,Bool.False)),Component.fixed(88,chip(tr(m,"Sessions"),Library)),Component.fixed(32,settings_button(m))])
     console = plate(Component.column(Tokens.space.four,[Component.fixed(28,text(tr(m,"Écran, micro et stylo"),17,muted)),Component.flex(1,Component.column(Tokens.space.none,[Component.flex(1,Kit.space),Component.fixed(30,page_title(tr(m,"Capture commentée"))),Component.flex(1,Kit.space)])),Component.fixed(42,Component.row(Tokens.space.two,[Component.fixed(210,record_button(tr(m,"Démarrer l'enregistrement"))),Component.flex(1,Kit.space)]))]))
     Component.surface({color:paper,radius:Tokens.radius.none,padding:Tokens.layout.page},Component.column(Tokens.space.four,[
         Component.fixed(46,top),Component.fixed(1,Kit.separator),Component.flex(1,Kit.space),
@@ -226,8 +225,8 @@ view : Model -> Component(Action)
 view = |m| Component.listen(Component.listen(Component.listen(Component.listen(Component.themed(session_view(m)),"width",|s| Width(F32.from_str(s) ?? m.width)),"height",|s| Height(F32.from_str(s) ?? m.height)),"settings",|_| Settings),"language",|code| Language(code))
 session_view = |m| {
     if m.home { return Component.listen(landing(m), "refresh", |names| Sync(names)) }
-    # Fixed header, footer, gaps and padding occupy 300 points in the rail.
-    history = Shadcn.virtual_list({ count: m.sessions.len(), height: F32.max(0,m.height-300), row_height: Tokens.activity.row_height, offset: m.offset, on_scroll: |v| Scroll(v),
+    rail_chrome = 34 + 31 + 4 + 36 + 20 + 20 + 1 + 32 + 8 * Tokens.space.one_half + 2 * Tokens.layout.sidebar
+    history = Shadcn.virtual_list({ count: m.sessions.len(), height: F32.max(0,m.height-rail_chrome), row_height: Tokens.activity.row_height, offset: m.offset, on_scroll: |v| Scroll(v),
         row_at: |index,height| {
             session = m.sessions.get(index) ?? { title: "", folder: "", video: Bool.False, order: 0,markers:[] }
             fill = if index == m.selected Theme.sunk else 0x00000000
@@ -240,7 +239,7 @@ session_view = |m| {
         Component.fixed(31, side_link(tr(m,"Studio"),0x00000000,muted,Home)), space(4), Component.fixed(36, record_button(tr(m, "Nouvelle capture"))),
         space(20), Component.fixed(20, Shadcn.activity_header({title:tr(m,"Sessions"),detail:tr(m,"Annotations")})),
     ].append(Component.flex(1,history)).concat([ Component.fixed(1, Shadcn.separator),
-        Component.fixed(30, side_link(tr(m, "Actualiser"),0x00000000,muted,Refresh)), Component.fixed(34, Component.row(Tokens.space.one,[Component.flex(1,side_link(tr(m,"Réglages…"),0x00000000,muted,Settings)),Component.fixed(32,settings_button(m)),Component.fixed(32,Shadcn.avatar(m.initials))]))])))
+        Component.fixed(32, Component.row(Tokens.space.none, if m.rtl [Component.fixed(32,settings_button(m)),Component.flex(1,Kit.space)] else [Component.flex(1,Kit.space),Component.fixed(32,settings_button(m))]))])))
     content = match m.sessions.get(m.selected) {
         Err(_) => Component.column(Tokens.space.three, [
             Component.fixed(78,plate(Component.row(Tokens.space.three,[Component.fixed(173,Readout.clock("--:--:--")),Component.flex(1,aligned(tr(m,"Sessions"),14,muted,Bool.False))]))),
@@ -336,6 +335,6 @@ main! = |args| {
 	exe = Env.exe_path!() ?? Path.utf8("")
 	table = Path.read_utf8!((exe.parent() ?? exe).join("Interface.tsv")) ?? ""
 	initial : Model
-	initial = { initials:Env.var_str!("ROC_USER_INITIALS") ?? "",home: Bool.False, resources: (exe.parent() ?? exe).to_str() ?? "", more: Bool.False, moment: 0, moments: [], confirming: Bool.False, table, strings: I18n.strings(table,language), rtl: language == "ar", root, sessions: [], offset: 0, height: 660, width:1060, section:"speech",revision:0,video_command:"", selected: 0, notice: "", request: Load }
+	initial = { home: Bool.False, resources: (exe.parent() ?? exe).to_str() ?? "", more: Bool.False, moment: 0, moments: [], confirming: Bool.False, table, strings: I18n.strings(table,language), rtl: language == "ar", root, sessions: [], offset: 0, height: 660, width:1060, section:"speech",revision:0,video_command:"", selected: 0, notice: "", request: Load }
 	Component.run_with!(perform!(initial), view, update, args.contains("--inspect"), perform!)
 }

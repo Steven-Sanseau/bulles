@@ -364,7 +364,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                       "× \(zoom)", t(SessionStore.audioRetention.title), t(SessionStore.imageRetention.title),
                       (prefs.object(forKey:"pasteImagesToo") as? Bool ?? true) ? "●" : "○", "", "",
                       model.message ?? "", ""]
-        fields += [model.accessibility, model.screen, model.microphone].map { t($0 ? "Autorisé" : "Autoriser…") }
+        fields += [model.accessibility, model.screen, model.microphone].map { $0 ? "Autorisé" : "Autoriser…" }
         for action in ShortcutAction.allCases { fields += [action.title, model.recordingAction == action ? t("Tape le raccourci…") : action.shortcut.display] }
         if loadedProvider != provider {
             let value = KeyStore.key(for: provider) ?? ""
@@ -373,6 +373,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             loadedProvider = provider
         }
         fields += [protected ? "protected" : "", protected ? "" : storedKey, String(keyLength)]
+        let recorder = Bundle.main.bundleURL
+        let enclosingApp = recorder.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let studioRecorder = Bundle(url: enclosingApp)?.bundleIdentifier == "app.bulles.Studio"
+        fields += [recorder.lastPathComponent, (studioRecorder ? enclosingApp : recorder).lastPathComponent]
         window?.title = t("Réglages de Bulles")
         guard fields != previous else { return }
         previous = fields

@@ -117,7 +117,9 @@ view = |m| {
         groups = if m.page == 1 {
             rows = [("Accessibilité",13.U64,"accessibility"),("Enregistrement de l'écran",14,"screen"),("Microphone",15,"mic")].map(|p| {
                 (label,index,cmd) = p
-                setting(m,label,cap(at(m,index),Send(cmd)))
+                owner = at(m,if cmd == "accessibility" 29 else 30)
+                status = tr(m,at(m,index))
+                setting(m,label,cap(if owner.is_empty() status else owner.concat(" · ").concat(status),Send(cmd)))
             })
             [group(tr(m,"Autorisations macOS"),rows),Component.fixed(34,Component.row(Tokens.space.none,[Component.flex(1,Kit.space),Component.fixed(180,cap(tr(m,"Relancer Bulles"),Send("relaunch")))]))]
         } else if m.page == 2 {
