@@ -14,7 +14,7 @@ import Readout
 import I18n
 
 Session : { folder : Str, title : Str, order : U64, video : Bool, markers : List(Str) }
-Action : [Language(Str), Dismiss, Home, Library, Seek(U64), Moment(U64), More, Sync(Str), Select(U64), Scroll(F32), Height(F32), Width(F32), Section(Str), VideoAction(Str), VideoSeek(U64), Record, Settings, Reveal, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
+Action : [Language(Str), Dismiss, Home, Library, Seek(U64), Moment(U64), More, Sync(Str), Select(U64), Scroll(F32), Height(F32), Width(F32), Section(Str), VideoAction(Str), Record, Settings, Reveal, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
 MomentData : { speech : Str, file : Str, time : Str }
 Model : { table : Str, home : Bool, resources : Str, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, width : F32, section : Str, revision : U64, video_command : Str, selected : U64, notice : Str, request : [Idle, Load, Check, Added(List(Str)), Read, Launch, Preferences, Folder, Copy(Str)] }
 
@@ -37,7 +37,6 @@ update = |m, action| match action {
     Height(height) => { ..m, height }
     Section(section) => { ..m, section, video_command:"" }
     VideoAction(cmd) => { ..m, revision:m.revision+1,video_command:cmd }
-    VideoSeek(i) => { ..m, moment:i,revision:m.revision+1,video_command:"seek" }
 
 	Record => { ..m, request: Launch }
 	Settings => { ..m, request: Preferences }
@@ -259,12 +258,7 @@ session_view = |m| {
                     viewport = Component.surface({color:Theme.display,radius:Tokens.radius.lg,padding:Tokens.space.one}, Component.marked_video_editor({
                         markers:Str.join_with(s.markers,","),path:s.folder.concat("/ecran.mov"),revision:m.revision,command:m.video_command,seconds:elapsed(n.time)
                     }))
-                    markers = m.moments.any(|v| v.time != "")
-                    chapter = if markers Component.row(Tokens.space.one,[
-                        Component.fixed(35,chip("‹",VideoSeek(m.moment.minus_saturated(1)))),
-                        Component.flex(1,aligned(if n.time == "" tr(m,"Annotations") else n.time,13,ink,Bool.True)),
-                        Component.fixed(35,chip("›",VideoSeek(U64.min(m.moment+1,m.moments.len().minus_saturated(1)))))]) else Kit.space
-                    transport = Component.row(Tokens.layout.action_gap,[Component.fixed(116,chapter),Component.flex(1,Kit.space),
+                    transport = Component.row(Tokens.layout.action_gap,[Component.flex(1,Kit.space),
                         Component.fixed(104,chip(tr(m,"Rogner"),VideoAction("trim"))),
                         Component.fixed(120,Shadcn.keycap({label:tr(m,"Exporter…"),state:Accent,on_press:VideoAction("export")}))])
                     [Component.flex(1,viewport),Component.fixed(58,Component.surface({color:Theme.surface,radius:Tokens.radius.lg,padding:Tokens.space.two},transport))]
