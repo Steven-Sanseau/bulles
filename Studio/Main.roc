@@ -14,9 +14,9 @@ import Readout
 import I18n
 
 Session : { folder : Str, title : Str, order : U64, video : Bool, markers : List(Str) }
-Action : [Language(Str), Dismiss, Home, Library, ShowEdit, Seek(U64), Moment(U64), More, Sync(Str), Refresh, Select(U64), Scroll(F32), Height(F32), Width(F32), Section(Str), VideoAction(Str), VideoSeek(U64), Edit(Str), Save, Record, Settings, Reveal, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
+Action : [Language(Str), Dismiss, Home, Library, Seek(U64), Moment(U64), More, Sync(Str), Refresh, Select(U64), Scroll(F32), Height(F32), Width(F32), Section(Str), VideoAction(Str), VideoSeek(U64), Record, Settings, Reveal, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
 MomentData : { speech : Str, file : Str, time : Str }
-Model : { initials : Str, table : Str, home : Bool, resources : Str, editing : Bool, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, width : F32, section : Str, revision : U64, video_command : Str, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Check, Added(List(Str)), Read, Write, Launch, Preferences, Folder, Copy(Str)] }
+Model : { initials : Str, table : Str, home : Bool, resources : Str, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, width : F32, section : Str, revision : U64, video_command : Str, selected : U64, notice : Str, request : [Idle, Load, Check, Added(List(Str)), Read, Launch, Preferences, Folder, Copy(Str)] }
 
 tr = |m, key| m.strings.get(key) ?? key
 
@@ -27,13 +27,12 @@ update = |m, action| match action {
     Dismiss => { ..m, more: Bool.False, confirming: Bool.False }
     Home => { ..m, home: Bool.True }
     Library => { ..m, home: Bool.False }
-    ShowEdit => { ..m, editing: Bool.True, more: Bool.False }
     More => { ..m, more: !m.more, confirming: Bool.False }
-    Seek(i) => { ..m, moment:i, section:"shots", editing:Bool.False }
+    Seek(i) => { ..m, moment:i, section:"shots" }
     Moment(i) => { ..m, moment: i }
 	Sync(names) => { ..m, request: if names.is_empty() Check else Added(names.split_on(",")) }
-	Refresh => if (m.document == m.saved) { ..m, request: Load } else { ..m, notice: tr(m, "Enregistrez les modifications avant d’actualiser.") }
-	Select(n) => if (m.document == m.saved) { ..m, selected: n, home: Bool.False, confirming: Bool.False, request: Read } else { ..m, notice: tr(m, "Enregistrez les modifications avant de changer de session.") }
+	Refresh => { ..m, request: Load }
+	Select(n) => { ..m, selected: n, home: Bool.False, confirming: Bool.False, request: Read }
     Scroll(offset) => { ..m, offset }
     Width(width) => { ..m,width }
     Height(height) => { ..m, height }
@@ -41,8 +40,6 @@ update = |m, action| match action {
     VideoAction(cmd) => { ..m, revision:m.revision+1,video_command:cmd }
     VideoSeek(i) => { ..m, moment:i,revision:m.revision+1,video_command:"seek" }
 
-	Edit(value) => { ..m, document: value }
-	Save => { ..m, request: Write }
 	Record => { ..m, request: Launch }
 	Settings => { ..m, request: Preferences }
 	Reveal => { ..m, request: Folder, more: Bool.False }
@@ -86,10 +83,11 @@ display_date = |title| {
 load_doc! = |m| match m.sessions.get(m.selected) {
 	Ok(session) => {
 		folder = Path.utf8(session.folder)
-		content = Path.read_utf8!(folder.join("spec.md")) ?? (Path.read_utf8!(folder.join("session.md")) ?? "")
-		{ ..m, document: content, saved: content, editing: Bool.False, more: Bool.False, moment: 0, moments: parse(content), section: if session.video "video" else "speech",video_command:"" }
+		edited = Path.read_utf8!(folder.join("spec.md")) ?? ""
+		content = if edited.trim().is_empty() (Path.read_utf8!(folder.join("session.md")) ?? "") else edited
+		{ ..m, more: Bool.False, moment: 0, moments: parse(content), section: if session.video "video" else "speech",video_command:"" }
 	}
-	Err(_) => { ..m, document: "", saved: "", moments: [], moment: 0 }
+	Err(_) => { ..m, moments: [], moment: 0 }
 }
 
 perform! = |model| {
@@ -130,7 +128,6 @@ perform! = |model| {
 			sorted = $sessions.sort_with(|a, b| if (a.order > b.order) Before else if (a.order < b.order) After else Same)
 			if model.request != Load {
 				if sorted == m.sessions { return m }
-				if m.document != m.saved { return { ..m, notice: tr(m, "Nouvelle session disponible. Enregistrez vos modifications, puis actualisez.") } }
 			}
 			selected = match m.sessions.get(m.selected) {
                 Ok(previous) => sorted.find_first_index(|entry| entry.folder == previous.folder) ?? 0
@@ -143,13 +140,6 @@ perform! = |model| {
             }
             next = { ..m,sessions:sorted,selected,offset,confirming:Bool.False,notice:"" }
             if model.request != Load and m.sessions.get(m.selected).is_ok() and sorted.get(selected).map_ok(|entry| entry.folder) == m.sessions.get(m.selected).map_ok(|entry| entry.folder) { next } else { load_doc!(next) }
-		}
-		Write => match m.sessions.get(m.selected) {
-			Ok(s) => {
-				result = Path.write_utf8!(Path.utf8(s.folder).join("spec.md"), m.document)
-				if (result.is_ok()) { ..m, saved: m.document, moments: parse(m.document), editing: Bool.False, notice: tr(m, "Spécification enregistrée.") } else { ..m, notice: tr(m, "Écriture impossible.") }
-			}
-			Err(_) => m
 		}
 		Launch | Preferences => {
 			exe = Env.exe_path!() ?? Path.utf8("")
@@ -248,7 +238,7 @@ session_view = |m| {
     rail = Component.surface({ color: Theme.side, radius: Tokens.radius.none, padding: Tokens.space.five }, Component.column(Tokens.space.one_half, [
         Component.fixed(34, Component.row(Tokens.space.two, [Component.fixed(52,Kit.space),Component.fixed(34, picture(m.resources.concat("/AppIcon.icns"))), Component.flex(1, text("Bulles", 24, ink))])),
         Component.fixed(31, side_link(tr(m,"Studio"),0x00000000,muted,Home)), space(4), Component.fixed(36, record_button(tr(m, "Nouvelle capture"))),
-        space(20), Component.fixed(20, Component.row(Tokens.space.none,[Component.fixed(8,Kit.space),Component.flex(1,text(tr(m,"Sessions"),13,muted)),Component.fixed(80,aligned(tr(m,"Annotations"),11,muted,Bool.True))])),
+        space(20), Component.fixed(20, Shadcn.activity_header({title:tr(m,"Sessions"),detail:tr(m,"Annotations")})),
     ].append(Component.flex(1,history)).concat([ Component.fixed(1, Shadcn.separator),
         Component.fixed(30, side_link(tr(m, "Actualiser"),0x00000000,muted,Refresh)), Component.fixed(34, Component.row(Tokens.space.one,[Component.flex(1,side_link(tr(m,"Réglages…"),0x00000000,muted,Settings)),Component.fixed(32,settings_button(m)),Component.fixed(32,Shadcn.avatar(m.initials))]))])))
     content = match m.sessions.get(m.selected) {
@@ -262,13 +252,11 @@ session_view = |m| {
             n = m.moments.get(m.moment) ?? { speech: "", file: "", time: "" }
             header = Component.row(Tokens.layout.action_gap, [
                 Component.flex(1,Component.column(Tokens.space.half,[Component.fixed(17,text(display_date(s.title),Tokens.font.caption,muted)),Component.fixed(32,page_title(tr(m,"Session")))])),
-                Component.fixed(114,chip(tr(m,if m.editing "Enregistrer" else "Modifier"),if m.editing Save else ShowEdit)),
                 Component.fixed(42,Component.menu_anchor(chip("…",More)))])
             has_shots = m.moments.any(|note| note.file != "")
             tab_options = (if s.video [{key:"video",label:tr(m,"Vidéo"),value:"video"}] else []).append({key:"speech",label:tr(m,"Transcription"),value:"speech"}).concat(if has_shots [{key:"shots",label:tr(m,"Captures d’écran"),value:"shots"}] else [])
             tabs = Shadcn.tabs({ value:m.section,on_change:|v| Section(v),options:tab_options })
-            display = if m.editing [Component.flex(1, Shadcn.textarea({ value: m.document, on_change: |v| Edit(v) }))]
-                else if m.section == "video" and s.video {
+            display = if m.section == "video" and s.video {
                     viewport = Component.surface({color:Theme.display,radius:Tokens.radius.lg,padding:Tokens.space.one}, Component.marked_video_editor({
                         markers:Str.join_with(s.markers,","),path:s.folder.concat("/ecran.mov"),revision:m.revision,command:m.video_command,seconds:elapsed(n.time)
                     }))
@@ -285,12 +273,12 @@ session_view = |m| {
                     speech = Str.join_with(m.moments.map(|note| note.speech).keep_if(|line| line != ""),"\n\n")
                     reading = Component.surface({color:Theme.surface,radius:Tokens.radius.lg,padding:Tokens.space.five},Component.column(Tokens.space.two_half,[
                         Component.fixed(18,text(tr(m,"Transcription"),12,muted)),Component.fixed(1,Component.surface({color:Theme.line,radius:Tokens.radius.none,padding:Tokens.space.none},Kit.space)),
-                        Component.flex(1,text(speech,17,ink))]))
+                        Component.flex(1,text(if speech.is_empty() tr(m,"Aucune transcription pour cette session.") else speech,17,if speech.is_empty() muted else ink))]))
                     preview = match m.moments.find_first(|note| note.file != "") {
                         Ok(note) => Component.clickable(plate(Component.column(Tokens.space.two,[Component.fixed(20,text(note.file,13,muted)),Component.flex(1,Component.plain(View.picture_top(s.folder.concat("/").concat(note.file))))])),Seek(m.moments.find_first_index(|v| v.file == note.file) ?? 0))
                         Err(_) => Kit.space
                     }
-                    [Component.flex(1,if has_shots Component.row(Tokens.space.three,[Component.flex(5,reading),Component.flex(4,preview)]) else reading)]
+                    if speech.is_empty() and !has_shots { [Component.fixed(112,reading),Component.flex(1,Kit.space)] } else { [Component.flex(1,if has_shots Component.row(Tokens.space.three,[Component.flex(5,reading),Component.flex(4,preview)]) else reading)] }
                 } else {
                     var $i = (m.moment // 4) * 4
                     var $tiles = []
@@ -324,11 +312,11 @@ session_view = |m| {
                     ]).append(Component.flex(1,if n.file == "" transcript else Component.row(Tokens.space.three,[Component.flex(1,shot),Component.flex(1,transcript)])))
                 }
             tab_width = Shadcn.tabs_width(tab_options)
-            show_copy = m.section != "video"
+            show_copy = m.section != "video" and m.moments.any(|note| note.speech != "" or note.file != "")
             compact = show_copy and m.width-230-2*Tokens.layout.page < tab_width+154
             copy_action = chip(tr(m,"Copier le texte"),CopyText)
             controls = if compact Component.column(Tokens.space.one,[Component.fixed(36,tabs),Component.fixed(36,Component.row(0,[Component.fixed(138,copy_action)]))]) else Component.row(Tokens.layout.action_gap,[Component.fixed(tab_width,tabs),Component.flex(1,Kit.space)].concat(if show_copy [Component.fixed(138,copy_action)] else []))
-            Component.column(Tokens.layout.field_gap,[Component.fixed(54,header)].concat(if m.editing [] else [Component.fixed(if compact 76 else 36,controls)]).concat(display))
+            Component.column(Tokens.layout.field_gap,[Component.fixed(54,header)].append(Component.fixed(if compact 76 else 36,controls)).concat(display))
 
         }
     }
@@ -348,6 +336,6 @@ main! = |args| {
 	exe = Env.exe_path!() ?? Path.utf8("")
 	table = Path.read_utf8!((exe.parent() ?? exe).join("Interface.tsv")) ?? ""
 	initial : Model
-	initial = { initials:Env.var_str!("ROC_USER_INITIALS") ?? "",home: Bool.False, resources: (exe.parent() ?? exe).to_str() ?? "", editing: Bool.False, more: Bool.False, moment: 0, moments: [], confirming: Bool.False, table, strings: I18n.strings(table,language), rtl: language == "ar", root, sessions: [], offset: 0, height: 660, width:1060, section:"speech",revision:0,video_command:"", selected: 0, document: "", saved: "", notice: "", request: Load }
+	initial = { initials:Env.var_str!("ROC_USER_INITIALS") ?? "",home: Bool.False, resources: (exe.parent() ?? exe).to_str() ?? "", more: Bool.False, moment: 0, moments: [], confirming: Bool.False, table, strings: I18n.strings(table,language), rtl: language == "ar", root, sessions: [], offset: 0, height: 660, width:1060, section:"speech",revision:0,video_command:"", selected: 0, notice: "", request: Load }
 	Component.run_with!(perform!(initial), view, update, args.contains("--inspect"), perform!)
 }

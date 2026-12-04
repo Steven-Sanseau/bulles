@@ -8,11 +8,15 @@ import UniformTypeIdentifiers
 enum Capture {
     enum Failure: LocalizedError {
         case noDisplay
+        case frameUnavailable
+        case outsideRecording
         case write
 
         var errorDescription: String? {
             switch self {
             case .noDisplay: return "Aucun écran trouvé sous le curseur."
+            case .frameUnavailable: return "La première image vidéo n’est pas encore disponible."
+            case .outsideRecording: return "Annotez l’écran partagé pour capturer cette zone."
             case .write: return "La capture n'a pas pu être enregistrée."
             }
         }
@@ -25,39 +29,42 @@ enum Capture {
     ///     element is in Bulles itself: then only the highlight windows are left out.
     ///   - overlayWindows: the highlight windows.
     static func shot(cursor: CGPoint, element: CGRect?, badge: Int, zoom: CGFloat,
-                     sharedDisplay: SCContentFilter? = nil, hideOwnWindows: Bool, overlayWindows: Set<CGWindowID>, stroke: [CGPoint] = [], contour: ComponentContour = ComponentContour(), to url: URL) async throws {
+                     frame: SpecMovie.Frame? = nil, hideOwnWindows: Bool, overlayWindows: Set<CGWindowID>, stroke: [CGPoint] = [], contour: ComponentContour = ComponentContour(), to url: URL) async throws {
         var displayID: CGDirectDisplayID = 0
-        var count: UInt32 = 0
-        guard CGGetDisplaysWithPoint(cursor, 1, &displayID, &count) == .success, count > 0 else { throw Failure.noDisplay }
-        let bounds = CGDisplayBounds(displayID)
+        let bounds: CGRect
+        if let frame {
+            guard frame.bounds.contains(cursor) else { throw Failure.outsideRecording }
+            bounds = frame.bounds
+        } else {
+            var count: UInt32 = 0
+            guard CGGetDisplaysWithPoint(cursor, 1, &displayID, &count) == .success, count > 0 else { throw Failure.noDisplay }
+            bounds = CGDisplayBounds(displayID)
+        }
 
-        let filter: SCContentFilter
-        if let sharedDisplay {
-            guard sharedDisplay.includedDisplays.contains(where: { $0.displayID == displayID }) else { throw Failure.noDisplay }
-            filter = sharedDisplay
+        let region = Framing.strokeRegion(stroke, display: bounds) ?? Framing.region(cursor: cursor, element: element, display: bounds, zoom: zoom)
+        let image: CGImage
+        let scale: CGFloat
+        if let frame {
+            (image, scale) = try frame.crop(region)
         } else {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             guard let display = content.displays.first(where: { $0.displayID == displayID }) else { throw Failure.noDisplay }
-            // Our own overlay must not appear in the picture: the marks are drawn afterwards.
+            let filter: SCContentFilter
             if hideOwnWindows {
                 let ownApp = content.applications.filter { $0.processID == getpid() }
                 filter = SCContentFilter(display: display, excludingApplications: ownApp, exceptingWindows: [])
             } else {
                 filter = SCContentFilter(display: display, excludingWindows: content.windows.filter { overlayWindows.contains($0.windowID) })
             }
-
+            scale = CGFloat(filter.pointPixelScale)
+            let configuration = SCStreamConfiguration()
+            configuration.sourceRect = region.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
+            configuration.width = Int(region.width * scale)
+            configuration.height = Int(region.height * scale)
+            configuration.showsCursor = true
+            configuration.captureResolution = .best
+            image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
         }
-
-        let region = Framing.strokeRegion(stroke, display: bounds) ?? Framing.region(cursor: cursor, element: element, display: bounds, zoom: zoom)
-        let scale = CGFloat(filter.pointPixelScale)
-        let configuration = SCStreamConfiguration()
-        configuration.sourceRect = region.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
-        configuration.width = Int(region.width * scale)
-        configuration.height = Int(region.height * scale)
-        configuration.showsCursor = true
-        configuration.captureResolution = .best
-
-        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
         let local = element.map { $0.offsetBy(dx: -region.minX, dy: -region.minY) }
         let cursorLocal = CGPoint(x: cursor.x - region.minX, y: cursor.y - region.minY)
         let marked = mark(image, element: local, cursor: cursorLocal, badge: badge, scale: scale, contour: contour, stroke: stroke.map { CGPoint(x: $0.x - region.minX, y: $0.y - region.minY) }) ?? image

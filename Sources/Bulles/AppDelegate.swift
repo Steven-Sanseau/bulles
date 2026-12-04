@@ -503,6 +503,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let inBulles = element.map { AX.pid($0) == getpid() } ?? false
         let overlayWindows = overlay.windowIDs
         capturedNotes.items.append(Annotation(index: index, timeMs: time))
+        let recording = movie
+        let videoFrame = recording?.snapshot()
         overlay.update(frame: frame, label: "", badge: index, contour: contour)
         hud.model.bubbles.append(HUDModel.Bubble(id: index, label: label))
         refreshLive()
@@ -511,23 +513,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let storedZoom = UserDefaults.standard.double(forKey: "zoom")
         let zoom = CGFloat(storedZoom >= 1 ? storedZoom : 2)
         let queue = axQueue
-        let recording = movie
         let task = Task { [weak self] in
-            let sharedDisplay = await MainActor.run { recording?.sharedDisplay }
             async let described: ElementInfo? = withCheckedContinuation { continuation in
                 queue.async { continuation.resume(returning: element.map(AX.describe)) }
             }
             let screenshot: String?
             let failure: String?
             do {
+                if recording != nil && videoFrame == nil { throw Capture.Failure.frameUnavailable }
                 try await Capture.shot(cursor: cursor, element: frame, badge: index, zoom: zoom,
-                                       sharedDisplay: sharedDisplay, hideOwnWindows: !inBulles, overlayWindows: overlayWindows, stroke: stroke, contour: contour,
+                                       frame: videoFrame, hideOwnWindows: !inBulles, overlayWindows: overlayWindows, stroke: stroke, contour: contour,
                                        to: dir.appendingPathComponent(fileName))
                 screenshot = fileName
                 failure = nil
             } catch {
                 screenshot = nil
-                failure = "Capture d'écran impossible (\(error.localizedDescription)). Vérifie l'autorisation Enregistrement de l'écran."
+                failure = "Capture d'écran impossible (\(error.localizedDescription))."
             }
             let imageURL = dir.appendingPathComponent(fileName)
             let thumbnail = screenshot == nil ? nil : HUDModel.thumbnail(imageURL)

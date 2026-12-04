@@ -1,4 +1,5 @@
 import AppKit
+import VideoToolbox
 @preconcurrency import ScreenCaptureKit
 
 /// A display chosen in the system picker is authorized for this recording.
@@ -36,7 +37,7 @@ private final class DisplayChoice: NSObject, SCContentSharingPickerObserver {
 
 /// The movie records the display under the pointer, with microphone audio. The existing
 /// audio pipeline also keeps its timestamped PCM stream for the session transcript.
-final class SpecMovie: NSObject, SCRecordingOutputDelegate {
+final class SpecMovie: NSObject, SCRecordingOutputDelegate, SCStreamOutput {
     private var stream: SCStream?
     private var recording: SCRecordingOutput?
     private var completion: AsyncStream<String?>.Continuation?
@@ -48,7 +49,41 @@ final class SpecMovie: NSObject, SCRecordingOutputDelegate {
         return ns.domain == SCStreamErrorDomain && ns.code == SCStreamError.Code.userDeclined.rawValue ? .screen : nil
     }
 
-    @MainActor private(set) var sharedDisplay: SCContentFilter?
+    struct Frame {
+        let pixels: CVPixelBuffer
+        let bounds: CGRect
+
+        func crop(_ region: CGRect) throws -> (CGImage, CGFloat) {
+            var image: CGImage?
+            guard VTCreateCGImageFromCVPixelBuffer(pixels, options: nil, imageOut: &image) == noErr, let image else { throw Capture.Failure.frameUnavailable }
+            let scale = CGFloat(image.width) / bounds.width
+            let sy = CGFloat(image.height) / bounds.height
+            let rect = CGRect(x: (region.minX-bounds.minX)*scale, y: (region.minY-bounds.minY)*sy,
+                              width: region.width*scale, height: region.height*sy).integral
+            guard let crop = image.cropping(to: rect) else { throw Capture.Failure.frameUnavailable }
+            return (crop, scale)
+        }
+    }
+
+    private let frames = DispatchQueue(label: "app.bulles.annotation-frame")
+    private var screenBounds = CGRect.zero
+    private var latest: CVPixelBuffer?
+
+    func snapshot() -> Frame? {
+        frames.sync { latest.map { Frame(pixels: $0, bounds: screenBounds) } }
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .screen,
+              let metadata = (CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo:Any]])?.first,
+              let raw = metadata[.status] as? Int, let status = SCFrameStatus(rawValue: raw) else { return }
+        switch status {
+        case .complete: latest = sample.imageBuffer
+        case .idle: break
+        default: latest = nil
+        }
+    }
+
     @MainActor private var usingPicker = false
 
     @MainActor private func chooseDisplay() async throws -> SCContentFilter {
@@ -75,6 +110,8 @@ final class SpecMovie: NSObject, SCRecordingOutputDelegate {
         config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
         config.captureMicrophone = true
         config.showsCursor = true
+        guard let display = filter.includedDisplays.first else { throw Capture.Failure.noDisplay }
+        frames.sync { screenBounds = CGDisplayBounds(display.displayID) }
         let capture = SCStream(filter: filter, configuration: config, delegate: nil)
         let file = SCRecordingOutputConfiguration()
         file.outputURL = url
@@ -83,9 +120,9 @@ final class SpecMovie: NSObject, SCRecordingOutputDelegate {
         let pair = AsyncStream<String?>.makeStream()
         events = pair.stream
         completion = pair.continuation
+        try capture.addStreamOutput(self, type: .screen, sampleHandlerQueue: frames)
         try capture.addRecordingOutput(output)
         try await capture.startCapture()
-        sharedDisplay = usingPicker ? filter : nil
         stream = capture
         recording = output
     }
@@ -95,7 +132,7 @@ final class SpecMovie: NSObject, SCRecordingOutputDelegate {
     }
 
     @MainActor func stop() async throws {
-        defer { sharedDisplay = nil; closePicker() }
+        defer { frames.sync { latest = nil }; closePicker() }
         guard let stream, let events else { return }
         defer { self.stream = nil; recording = nil; completion = nil }
         try await stream.stopCapture()

@@ -79,13 +79,8 @@ hud = |m| {
         stop = cap(tr(m,"Arrêter"),Send("stop"))
         hide = cap(tr(m,"Masquer"),Send("hide"))
         sessions = cap(tr(m,"Sessions"),Send("sessions"))
-        controls = if running Component.row(Tokens.space.one_half,[
-            Component.fixed(108,details),Component.flex(1,pen),
-            Component.fixed(82,stop),Component.fixed(74,hide),
-        ]) else {
-            actions = if at(m,1) == "permission" [cap(tr(m,"Réglages…"),Send("permission")),sessions,hide] else if at(m,1) == "done" [details,sessions,hide] else [details,hide]
-            Component.row(Tokens.space.one_half,actions.map(|action| Component.flex(1,action)))
-        }
+        actions = if running [details,pen,stop,hide] else if at(m,1) == "permission" [cap(tr(m,"Réglages…"),Send("permission")),sessions,hide] else if at(m,1) == "done" [details,sessions,hide] else [details,hide]
+        controls = Component.horizontal({gap:Tokens.space.one_half,children:actions})
         levels = at(m, 8).split_on(",").map(|v| {
             height = F32.max(2, F32.min(15, F32.from_str(v) ?? 2))
             Component.flex(1, Component.column(Tokens.space.none, [
