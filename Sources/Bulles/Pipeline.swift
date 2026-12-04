@@ -99,6 +99,40 @@ enum Pipeline {
              images: session.annotations.compactMap(\.screenshot).map { folder.appendingPathComponent($0) }, folder: folder)
     }
 
+    /// A single rich clipboard item for clients that accept embedded image attachments.
+    static func copySession(_ clip: Clip, to board: NSPasteboard = .general) -> Bool {
+        let images = clip.images
+        guard !images.isEmpty || !clip.text.isEmpty else { return false }
+        if clip.text.isEmpty {
+            board.clearContents()
+            let written = board.writeObjects(images.map { $0 as NSURL })
+            if written { lastClip = clip }
+            return written
+        }
+        let item = NSPasteboardItem()
+        item.setString(clip.text, forType: .string)
+        var html = clip.html ?? HTMLExporter.escape(clip.text)
+        let rich = NSMutableAttributedString(string: clip.text)
+        for url in images {
+            guard let data = try? Data(contentsOf: url) else { return false }
+            let attachment = NSTextAttachment()
+            let wrapper = FileWrapper(regularFileWithContents: data)
+            wrapper.preferredFilename = url.lastPathComponent
+            attachment.fileWrapper = wrapper
+            rich.append(NSAttributedString(string: "\n"))
+            rich.append(NSAttributedString(attachment: attachment))
+            html += "<p><img alt=\"capture\" src=\"data:image/png;base64," + data.base64EncodedString() + "\"></p>"
+        }
+        item.setString(html, forType: .html)
+        if !images.isEmpty, let rtfd = rich.rtfd(from: NSRange(location: 0, length: rich.length), documentAttributes: [:]) {
+            item.setData(rtfd, forType: .rtfd)
+        }
+        board.clearContents()
+        let written = board.writeObjects([item])
+        if written { lastClip = clip }
+        return written
+    }
+
     /// Puts the text or the images of a session on the clipboard, never both: chat apps that find
     /// files there paste only the files and drop the text.
     static func copy(_ clip: Clip, _ part: Part, to pasteboard: NSPasteboard = .general) {

@@ -105,14 +105,15 @@ final class PasteFollowUp {
     private var busy = false
 
     /// Call just after the text of `clip` went on the clipboard.
-    func arm(_ clip: Pipeline.Clip) {
+    @discardableResult func arm(_ clip: Pipeline.Clip) -> Bool {
         guard Self.isEnabled, !clip.text.isEmpty, !clip.images.isEmpty, AXIsProcessTrusted() else {
             disarm()
-            return
+            return false
         }
         self.clip = clip
         armedCount = NSPasteboard.general.changeCount
         if tap == nil { start() }
+        return tap != nil
     }
 
     func disarm() {

@@ -652,6 +652,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Paster.paste(clip)
     }
 
+    func copySession(named name: String) {
+        let root = ProcessInfo.processInfo.environment["BULLES_SESSIONS"].map { URL(fileURLWithPath: $0) } ?? sessionsRoot
+        let folder = root.appendingPathComponent(name).resolvingSymlinksInPath()
+        guard folder.deletingLastPathComponent().path == root.resolvingSymlinksInPath().path,
+              let session = SessionStore.load(folder) else { NSSound.beep(); return }
+        let clip = Pipeline.clip(of: session, in: folder)
+        followUp.disarm()
+        if !clip.text.isEmpty, !clip.images.isEmpty, PasteFollowUp.isEnabled, AXIsProcessTrusted() {
+            Pipeline.copy(clip, .text)
+            if followUp.arm(clip) { return }
+        }
+        if !Pipeline.copySession(clip) { NSSound.beep() }
+    }
+
     @objc private func copyLastText() {
         guard let clip = latestClip() else { return }
         Pipeline.copy(clip, .text)

@@ -15,7 +15,7 @@ import Readout
 import I18n
 
 Session : { folder : Str, title : Str, order : U64, video : Bool, markers : List(Str) }
-Action : [Language(Str), Dismiss, Cue(U64), SpeechScroll(U64), Moment(U64), More, Sync(Str), Select(U64), Scroll(F32), Height(F32), Width(F32), VideoAction(Str), Record, Settings, Reveal, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
+Action : [Language(Str), Dismiss, Cue(U64), SpeechScroll(U64), Moment(U64), More, Sync(Str), Select(U64), Scroll(F32), Height(F32), Width(F32), VideoAction(Str), Record, Settings, Reveal, CopySession, Trash, CancelTrash, ConfirmTrash]
 MomentData : { speech : Str, file : Str, time : Str, id : Str, ms : Str }
 Model : { table : Str, resources : Str, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, width : F32, speech_offset : U64, revision : U64, video_command : Str, selected : U64, notice : Str, request : [Idle, Load, Check, Added(List(Str)), Read, Launch, Preferences, Folder, Copy(Str)] }
 
@@ -40,8 +40,7 @@ update = |m, action| match action {
 	Record => { ..m, request: Launch }
 	Settings => { ..m, request: Preferences }
 	Reveal => { ..m, request: Folder, more: Bool.False }
-    CopyText => { ..m, request: Copy("text") }
-    CopyImages => { ..m, request: Copy("images"), more: Bool.False }
+    CopySession => { ..m, request: Copy("session"), more: Bool.False }
     Trash => { ..m, confirming: Bool.True }
     CancelTrash => { ..m, more: Bool.False, confirming: Bool.False }
     ConfirmTrash => { ..m, request: Copy("trash"), more: Bool.False, confirming: Bool.False }
@@ -166,6 +165,10 @@ perform! = |model| {
 		}
         Copy(kind) => match m.sessions.get(m.selected) {
             Ok(s) => {
+                if kind == "session" {
+                    sent = Stderr.line!("action:copy-session ".concat(s.title))
+                    return { ..m, notice:match sent { Ok(_) => "", Err(_) => tr(m,"Fichier indisponible pour cette session.") } }
+                }
                 exe = Env.exe_path!() ?? Path.utf8("")
                 helper = (exe.parent() ?? exe).join("../MacOS/Window").to_str() ?? ""
                 result = Cmd.new(OsStr.utf8(helper)).args(["--session-action", OsStr.utf8(kind), OsStr.utf8(s.folder)]).run!()
@@ -269,11 +272,11 @@ session_view = |m| {
             })
             nav = if m.moments.len() <= 1 [] else [
                 Component.fixed(32,chip("‹",Moment(m.moment.minus_saturated(1)))),
-                Component.fixed(50,aligned((m.moment+1).to_str().concat(" / ").concat(m.moments.len().to_str()),13,muted,Bool.False)),
+                Component.fixed(50,aligned((m.moment+1).to_str().concat(" / ").concat(m.moments.len().to_str()),13,ink,Bool.True)),
                 Component.fixed(32,chip("›",Moment(U64.min(m.moment+1,m.moments.len().minus_saturated(1)))))]
             controls = Component.row(Tokens.layout.action_gap,[
-                Component.flex(1,text(tr(m,"Transcription"),16,ink))
-            ].concat(nav).concat(if m.moments.any(|note| note.speech != "") [Component.fixed(132,chip(tr(m,"Copier le texte"),CopyText))] else []))
+                Component.flex(1,aligned(tr(m,"Transcription"),16,ink,Bool.False))
+            ].concat(nav).concat(if m.moments.any(|note| note.speech != "" or note.file != "") [Component.fixed(156,chip(tr(m,"Copier la session"),CopySession))] else []))
             page_width = F32.max(100,m.width-230-2*Tokens.layout.page)
             shot_width = F32.min(174,page_width*0.27)
             text_width = F32.max(80,page_width-42-(if n.file == "" 0 else shot_width+Tokens.space.three))
@@ -281,7 +284,7 @@ session_view = |m| {
             visible = if s.video 3.U64 else U64.max(3,((m.height-235)/23).floor_to_u64_try() ?? 3)
             speech = Shadcn.scroll_area({children:lines.map(|line| text(line,16,ink)),visible,offset:m.speech_offset,on_scroll:|v| SpeechScroll(v)})
             passage = Component.surface({color:Theme.surface,radius:Tokens.radius.md,padding:Tokens.space.three},Component.row(Tokens.space.three,[Component.flex(1,speech)].concat(if n.file == "" [] else [Component.fixed(shot_width,Component.plain(View.picture_top(s.folder.concat("/").concat(n.file))))])))
-            tools = Component.row(Tokens.layout.action_gap,[Component.flex(1,Kit.space),Component.fixed(96,chip(tr(m,"Rogner"),VideoAction("trim"))),Component.fixed(116,Shadcn.keycap({label:tr(m,"Exporter…"),state:Accent,on_press:VideoAction("export")}))])
+            tools = Component.row(Tokens.layout.action_gap,[Component.flex(1,Kit.space),Component.fixed(96,chip(tr(m,"Rogner"),VideoAction("trim"))),Component.fixed(116,chip(tr(m,"Exporter…"),VideoAction("export")))])
             Component.column(Tokens.layout.field_gap,[Component.fixed(54,header)].concat(if s.video [Component.flex(1,player)] else []).concat([Component.fixed(36,controls),if s.video Component.fixed(102,passage) else Component.flex(1,passage)]).concat(if s.video [Component.fixed(36,tools)] else []))
 
         }
@@ -290,10 +293,16 @@ session_view = |m| {
     base = Component.row(Tokens.space.none, if m.rtl [Component.flex(1,main),Component.fixed(230,rail)] else [Component.fixed(230,rail),Component.flex(1,main)])
     has_images = m.moments.any(|note| note.file != "")
     items = if m.confirming [side_link(tr(m,"Annuler"),paper,ink,CancelTrash),side_link(tr(m,"Mettre à la corbeille"),paper,accent,ConfirmTrash)]
-        else [side_link(tr(m, if has_images "Voir les captures" else "Ouvrir le dossier"),paper,ink,Reveal)].concat(if has_images [side_link(tr(m,"Copier les images"),paper,ink,CopyImages)] else []).append(side_link(tr(m,"Mettre à la corbeille"),paper,accent,Trash))
+        else [side_link(tr(m, if has_images "Voir les captures" else "Ouvrir le dossier"),paper,ink,Reveal)].append(side_link(tr(m,"Mettre à la corbeille"),paper,accent,Trash))
     menu = Component.surface({ color: Theme.edge,radius: Tokens.radius.md,padding: Tokens.space.hairline },Component.surface({ color: paper,radius: Tokens.radius.md,padding: Tokens.space.one }, Component.column(Tokens.space.hairline,items.map(|c| Component.flex(1,c)))))
     screen = if m.more Component.listen(Component.popup(base,menu,218,if items.len() == 2 82 else 118,Dismiss),"escape",|_| Dismiss) else base
-    Component.listen(Component.listen(screen,"media-cue",|value| Cue(U64.from_str(value) ?? m.moment)), "refresh", |names| Sync(names))
+    shortcuts = Component.listen(screen,"session-shortcut",|key| match key {
+        "previous" => Moment(m.moment.minus_saturated(1))
+        "next" => Moment(U64.min(m.moment+1,m.moments.len().minus_saturated(1)))
+        "copy" => CopySession
+        _ => VideoAction("export")
+    })
+    Component.listen(Component.listen(shortcuts,"media-cue",|value| Cue(U64.from_str(value) ?? m.moment)), "refresh", |names| Sync(names))
 }
 main! = |args| {
 	home = Env.var_str!("HOME") ?? ""
