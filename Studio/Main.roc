@@ -275,8 +275,9 @@ session_view = |m| {
                 Component.fixed(32,chip("‹",Moment(m.moment.minus_saturated(1)))),
                 Component.fixed(50,aligned((m.moment+1).to_str().concat(" / ").concat(m.moments.len().to_str()),13,ink,Bool.True)),
                 Component.fixed(32,chip("›",Moment(U64.min(m.moment+1,m.moments.len().minus_saturated(1)))))]
+            passage_title = if m.moments.is_empty() tr(m,"Transcription") else if n.id == "rest" tr(m,"Texte libre") else tr(m,"Note de capture").concat(" ").concat(n.id)
             controls = Component.row(Tokens.layout.action_gap,[
-                Component.flex(1,aligned(tr(m,"Transcription"),16,ink,Bool.False))
+                Component.flex(1,aligned(passage_title,16,ink,Bool.False))
             ].concat(if s.video [] else nav).concat(if m.moments.any(|note| note.speech != "" or note.file != "") [Component.fixed(156,chip(tr(m,"Copier la session"),CopySession))] else []))
             page_width = F32.max(100,m.width-230-2*Tokens.layout.page)
             shot_width = F32.min(174,page_width*0.27)
