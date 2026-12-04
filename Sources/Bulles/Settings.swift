@@ -101,9 +101,24 @@ extension Shortcut {
 enum RecordingPermission: String, LocalizedError {
     case microphone = "Privacy_Microphone"
     case screen = "Privacy_ScreenCapture"
+    case restrictedMicrophone = "RestrictedMicrophone"
+
+    var settingsPane: String { self == .restrictedMicrophone ? Self.microphone.rawValue : rawValue }
+
+    static func authorizeMicrophone() async throws {
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized: return
+        case .notDetermined:
+            if await AVCaptureDevice.requestAccess(for: .audio) { return }
+            throw RecordingPermission.microphone
+        case .restricted: throw RecordingPermission.restrictedMicrophone
+        default: throw RecordingPermission.microphone
+        }
+    }
 
     var errorDescription: String? {
-        InterfaceLanguage.text(self == .microphone
+        if self == .restrictedMicrophone { return InterfaceLanguage.text("L’accès au micro est limité par une règle de macOS.") }
+        return InterfaceLanguage.text(self == .microphone
             ? "Autorisez le microphone dans Réglages Système."
             : "Autorisez l’enregistrement de l’écran dans Réglages Système, puis relancez Bulles Studio.")
     }

@@ -79,6 +79,15 @@ if let command = arguments.first, command.hasPrefix("--") {
                 let words = await stream.finish(timeout: 8)
                 print("final: \(words.map { Segmenter.text($0) } ?? "<stream failed>")")
                 print("times: \(words?.map { "\($0.text)@\($0.start)" }.joined(separator: " ") ?? "")")
+            case "--mic-status":
+                let status = AVCaptureDevice.authorizationStatus(for: .audio)
+                switch status {
+                case .authorized: print("authorized")
+                case .denied: print("denied")
+                case .restricted: print("restricted")
+                case .notDetermined: print("notDetermined")
+                @unknown default: print("unknown")
+                }
             case "--mic":
                 // Records two seconds with the app's own capture code, only if the microphone is already allowed.
                 guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { finish(3, "microphone not authorized for this process") }

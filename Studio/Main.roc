@@ -14,9 +14,9 @@ import Readout
 import I18n
 
 Session : { folder : Str, title : Str, order : U64, video : Bool }
-Action : [Language(Str), Dismiss, Home, Library, ShowEdit, Seek(U64), Moment(U64), More, Sync(Str), Refresh, Select(U64), Scroll(F32), Height(F32), Width(F32), Section(Bool), Edit(Str), Save, Record, Settings, Reveal, Play, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
+Action : [Language(Str), Dismiss, Home, Library, ShowEdit, Seek(U64), Moment(U64), More, Sync(Str), Refresh, Select(U64), Scroll(F32), Height(F32), Width(F32), Section(Str), VideoAction(Str), VideoSeek(U64), Edit(Str), Save, Record, Settings, Reveal, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
 MomentData : { speech : Str, file : Str, time : Str }
-Model : { table : Str, home : Bool, resources : Str, editing : Bool, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, width : F32, captures : Bool, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Check, Added(List(Str)), Read, Write, Launch, Preferences, Folder, Movie, Copy(Str)] }
+Model : { table : Str, home : Bool, resources : Str, editing : Bool, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, width : F32, section : Str, revision : U64, video_command : Str, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Check, Added(List(Str)), Read, Write, Launch, Preferences, Folder, Copy(Str)] }
 
 tr = |m, key| m.strings.get(key) ?? key
 
@@ -29,7 +29,7 @@ update = |m, action| match action {
     Library => { ..m, home: Bool.False }
     ShowEdit => { ..m, editing: Bool.True, more: Bool.False }
     More => { ..m, more: !m.more, confirming: Bool.False }
-    Seek(i) => { ..m, moment:i, captures:Bool.True, editing:Bool.False }
+    Seek(i) => { ..m, moment:i, section:"shots", editing:Bool.False }
     Moment(i) => { ..m, moment: i }
 	Sync(names) => { ..m, request: if names.is_empty() Check else Added(names.split_on(",")) }
 	Refresh => if (m.document == m.saved) { ..m, request: Load } else { ..m, notice: tr(m, "Enregistrez les modifications avant d’actualiser.") }
@@ -37,14 +37,15 @@ update = |m, action| match action {
     Scroll(offset) => { ..m, offset }
     Width(width) => { ..m,width }
     Height(height) => { ..m, height }
-    Section(captures) => { ..m, captures }
+    Section(section) => { ..m, section, video_command:"" }
+    VideoAction(cmd) => { ..m, revision:m.revision+1,video_command:cmd }
+    VideoSeek(i) => { ..m, moment:i,revision:m.revision+1,video_command:"seek" }
 
 	Edit(value) => { ..m, document: value }
 	Save => { ..m, request: Write }
 	Record => { ..m, request: Launch }
 	Settings => { ..m, request: Preferences }
 	Reveal => { ..m, request: Folder, more: Bool.False }
-	Play => { ..m, request: Movie }
     CopyText => { ..m, request: Copy("text") }
     CopyImages => { ..m, request: Copy("images"), more: Bool.False }
     Trash => { ..m, confirming: Bool.True }
@@ -86,7 +87,7 @@ load_doc! = |m| match m.sessions.get(m.selected) {
 	Ok(session) => {
 		folder = Path.utf8(session.folder)
 		content = Path.read_utf8!(folder.join("spec.md")) ?? (Path.read_utf8!(folder.join("session.md")) ?? "")
-		{ ..m, document: content, saved: content, editing: Bool.False, more: Bool.False, moment: 0, moments: parse(content), captures: Bool.False }
+		{ ..m, document: content, saved: content, editing: Bool.False, more: Bool.False, moment: 0, moments: parse(content), section: if session.video "video" else "speech",video_command:"" }
 	}
 	Err(_) => { ..m, document: "", saved: "", moments: [], moment: 0 }
 }
@@ -105,11 +106,11 @@ perform! = |model| {
             var $sessions = if incremental m.sessions.keep_if(|s| !names.contains(s.title)) else []
             for title in names {
 				folder = Path.utf8(m.root).join(title)
-				if Path.is_file!(folder.join("session.md")) ?? Bool.False {
+				video = Path.is_file!(folder.join("ecran.mov")) ?? Bool.False
+				if video or (Path.is_file!(folder.join("session.md")) ?? Bool.False) {
 					digits = title.to_utf8().keep_if(|c| c >= 48 and c <= 57)
 					stamp = U64.from_str(Str.from_utf8(digits) ?? "") ?? 0
 					order = if (digits.len() == 14) stamp * 1000 else stamp
-					video = Path.is_file!(folder.join("ecran.mov")) ?? Bool.False
 					$sessions = $sessions.append({ folder: folder.to_str() ?? "", title, order, video })
 				}
 			}
@@ -159,9 +160,9 @@ perform! = |model| {
             }
             Err(_) => m
         }
-        Folder | Movie => match m.sessions.get(m.selected) {
+        Folder => match m.sessions.get(m.selected) {
 			Ok(s) => {
-				path = if (model.request == Movie) Path.utf8(s.folder).join("ecran.mov").to_str() ?? "" else s.folder
+				path = s.folder
 				result = Cmd.new("/usr/bin/open").arg(OsStr.utf8(path)).run!()
 				ok = match result { Ok(output) => output.require_success().is_ok(), Err(_) => Bool.False }
 				{ ..m, notice: if (ok) "" else tr(m, "Fichier indisponible pour cette session.") }
@@ -204,8 +205,6 @@ aligned = |label, size, color, centered| {
     body = if centered Component.center(Ui.measure(label,size)+2,line) else line
     Component.column(Tokens.space.none,[Component.flex(1,Kit.space),Component.fixed(size*1.45,body),Component.flex(1,Kit.space)])
 }
-signal : U32
-signal = Theme.ring
 session_clock = |title| {
     parts = (title.split_on("_").get(1) ?? "").split_on("-")
     if parts.len() >= 3 Str.join_with(parts.take_first(3),":") else "--:--:--"
@@ -216,24 +215,8 @@ plate = |child| {
 }
 chip = |s,msg| Shadcn.keycap({label:s,state:Command,on_press:msg})
 record_button = |label| Shadcn.keycap({label,state:Accent,on_press:Record})
-# All ruler positions use the same elapsed-time scale as the capture metadata.
+# Annotation timestamps are relative to the original recording.
 elapsed = |time| time.split_on(":").take_first(3).fold(0.U64,|total,part| total*60+U64.min(9999,U64.from_str(part) ?? 0))
-moment_ruler = |m| {
-    timed = m.moments.keep_if(|note| note.time != "")
-    span = U64.max(1,timed.fold(0.U64,|last,n| U64.max(last,elapsed(n.time))))
-    current = (m.moments.get(m.moment) ?? {time:"",file:"",speech:""}).time
-    active = (elapsed(current).to_f32()/span.to_f32()*39).round_to_u64_try() ?? 0
-    var $ticks = []
-    var $i = 0.U64
-    while $i < 40 {
-        size = if $i == active 16 else if $i % 5 == 0 10 else 5
-        tick = Component.surface({color:if $i == active signal else Theme.muted,radius:Tokens.radius.none,padding:Tokens.space.none},Kit.space)
-        $ticks = $ticks.append(Component.flex(1,Component.row(Tokens.space.none,[Component.fixed(if $i == active 3 else 1,Component.column(Tokens.space.none,[Component.flex(1,Kit.space),Component.fixed(size,tick)])),Component.flex(1,Kit.space)])))
-        $i = $i+1
-    }
-    last_time = (timed.last() ?? {time:"",file:"",speech:""}).time
-    Component.row(Tokens.space.two_half,[Component.fixed(36,aligned("0:00",12,muted,Bool.False)),Component.flex(1,Component.row(Tokens.space.none,$ticks)),Component.fixed(46,aligned(last_time,12,muted,Bool.True))])
-}
 side_link = |s,bg,fg,msg| Component.clickable(Component.surface({ color: bg, radius: Tokens.radius.md, padding: Tokens.space.none },Component.row(Tokens.space.none,[Component.fixed(8,Kit.space),Component.flex(1,aligned(s,14,fg,Bool.False))])),msg)
 view : Model -> Component(Action)
 view = |m| Component.listen(Component.listen(Component.listen(Component.listen(Component.themed(session_view(m)),"width",|s| Width(F32.from_str(s) ?? m.width)),"height",|s| Height(F32.from_str(s) ?? m.height)),"settings",|_| Settings),"language",|code| Language(code))
@@ -263,14 +246,28 @@ session_view = |m| {
         ])
         Ok(s) => {
             n = m.moments.get(m.moment) ?? { speech: "", file: "", time: "" }
-            header = Component.row(Tokens.space.two, [Component.flex(1, Component.column(Tokens.space.none,[space(6),Component.fixed(30,page_title(tr(m,"Spécification"))),Component.flex(1,Kit.space)])),
-                Component.fixed(114, chip(tr(m, if m.editing "Enregistrer" else "Modifier"),if m.editing Save else ShowEdit)),
+            header = Component.row(Tokens.layout.action_gap, [
+                Component.flex(1,Component.column(Tokens.space.half,[Component.fixed(17,text(display_date(s.title),Tokens.font.caption,muted)),Component.fixed(32,page_title(tr(m,"Session")))])),
+                Component.fixed(114,chip(tr(m,if m.editing "Enregistrer" else "Modifier"),if m.editing Save else ShowEdit)),
                 Component.fixed(42,Component.menu_anchor(chip("…",More)))])
             has_shots = m.moments.any(|note| note.file != "")
-            tab_options = [{key:"speech",label:tr(m,"Transcription"),value:Bool.False}].concat(if has_shots [{key:"shots",label:tr(m,"Captures d’écran"),value:Bool.True}] else [])
-            tabs = Shadcn.keycap_tabs({ value:m.captures,on_change:|v| Section(v),options:tab_options })
+            tab_options = (if s.video [{key:"video",label:tr(m,"Vidéo"),value:"video"}] else []).append({key:"speech",label:tr(m,"Transcription"),value:"speech"}).concat(if has_shots [{key:"shots",label:tr(m,"Captures d’écran"),value:"shots"}] else [])
+            tabs = Shadcn.keycap_tabs({ value:m.section,on_change:|v| Section(v),options:tab_options })
             display = if m.editing [Component.flex(1, Shadcn.textarea({ value: m.document, on_change: |v| Edit(v) }))]
-                                else if !m.captures {
+                else if m.section == "video" and s.video {
+                    viewport = Component.surface({color:Theme.display,radius:Tokens.radius.lg,padding:Tokens.space.one}, Component.video_editor({
+                        path:s.folder.concat("/ecran.mov"),revision:m.revision,command:m.video_command,seconds:elapsed(n.time)
+                    }))
+                    markers = m.moments.any(|v| v.time != "")
+                    chapter = if markers Component.row(Tokens.space.one,[
+                        Component.fixed(35,chip("‹",VideoSeek(m.moment.minus_saturated(1)))),
+                        Component.flex(1,aligned(if n.time == "" tr(m,"Annotations") else n.time,13,ink,Bool.True)),
+                        Component.fixed(35,chip("›",VideoSeek(U64.min(m.moment+1,m.moments.len().minus_saturated(1)))))]) else Kit.space
+                    transport = Component.row(Tokens.layout.action_gap,[Component.fixed(116,chapter),Component.flex(1,Kit.space),
+                        Component.fixed(104,chip(tr(m,"Rogner"),VideoAction("trim"))),
+                        Component.fixed(120,Shadcn.keycap({label:tr(m,"Exporter…"),state:Accent,on_press:VideoAction("export")}))])
+                    [Component.flex(1,viewport),Component.fixed(58,Component.surface({color:Theme.surface,radius:Tokens.radius.lg,padding:Tokens.space.two},transport))]
+                } else if m.section != "shots" {
                     speech = Str.join_with(m.moments.map(|note| note.speech).keep_if(|line| line != ""),"\n\n")
                     reading = Component.surface({color:Theme.surface,radius:Tokens.radius.lg,padding:Tokens.space.five},Component.column(Tokens.space.two_half,[
                         Component.fixed(18,text(tr(m,"Transcription"),12,muted)),Component.fixed(1,Component.surface({color:Theme.line,radius:Tokens.radius.none,padding:Tokens.space.none},Kit.space)),
@@ -312,12 +309,13 @@ session_view = |m| {
                         Component.fixed(62,timeline),
                     ]).append(Component.flex(1,if n.file == "" transcript else Component.row(Tokens.space.three,[Component.flex(1,shot),Component.flex(1,transcript)])))
                 }
-            date = plate(Component.row(Tokens.space.four,[Component.fixed(173,Readout.clock(session_clock(s.title))),Component.flex(1,Component.column(Tokens.space.one,[Component.fixed(17,text(tr(m,"Sessions"),12,muted)),Component.fixed(24,text(s.title.split_on("_").first() ?? s.title,18,ink))])),Component.fixed(95,Component.column(Tokens.space.one,[Component.fixed(17,text(tr(m,"Annotations"),12,muted)),Component.fixed(24,text(m.moments.len().to_str(),20,ink))]))]))
-            tabs_width = Shadcn.keycap_tabs_width(tab_options)
-            actions = [Component.fixed(138,chip(tr(m,"Copier le texte"),CopyText))].concat(if s.video [Component.fixed(115,chip(tr(m,"Lire la vidéo"),Play))] else [])
-            compact = m.width-230-2*Tokens.layout.page < tabs_width+138+(if s.video 115 else 0)+24
-            controls = if compact Component.column(Tokens.space.one,[Component.fixed(36,tabs),Component.fixed(36,Component.row(Tokens.space.two,actions))]) else Component.row(Tokens.space.two,[Component.fixed(tabs_width,tabs),Component.flex(1,Kit.space)].concat(actions))
-            Component.column(Tokens.space.four,[Component.fixed(42,header),Component.fixed(82,date)].concat(if has_shots and !m.editing and m.moments.any(|note| note.time != "") [Component.fixed(18,moment_ruler(m))] else []).concat(if m.editing [] else [Component.fixed(if compact 76 else 36,controls)]).concat(display))
+            tab_width = Shadcn.keycap_tabs_width(tab_options)
+            show_copy = m.section != "video"
+            compact = show_copy and m.width-230-2*Tokens.layout.page < tab_width+154
+            copy_action = chip(tr(m,"Copier le texte"),CopyText)
+            controls = if compact Component.column(Tokens.space.one,[Component.fixed(36,tabs),Component.fixed(36,Component.row(0,[Component.fixed(138,copy_action)]))]) else Component.row(Tokens.layout.action_gap,[Component.fixed(tab_width,tabs),Component.flex(1,Kit.space)].concat(if show_copy [Component.fixed(138,copy_action)] else []))
+            Component.column(Tokens.layout.field_gap,[Component.fixed(54,header)].concat(if m.editing [] else [Component.fixed(if compact 76 else 36,controls)]).concat(display))
+
         }
     }
     main = Component.surface({ color: paper, radius: Tokens.radius.none, padding: Tokens.layout.page }, Component.column(Tokens.space.two, [Component.flex(1,content)].concat(if m.notice == "" [] else [Component.fixed(20,text(m.notice,13,muted))])))
@@ -336,6 +334,6 @@ main! = |args| {
 	exe = Env.exe_path!() ?? Path.utf8("")
 	table = Path.read_utf8!((exe.parent() ?? exe).join("Interface.tsv")) ?? ""
 	initial : Model
-	initial = { home: Bool.False, resources: (exe.parent() ?? exe).to_str() ?? "", editing: Bool.False, more: Bool.False, moment: 0, moments: [], confirming: Bool.False, table, strings: I18n.strings(table,language), rtl: language == "ar", root, sessions: [], offset: 0, height: 660, width:1060, captures: Bool.False, selected: 0, document: "", saved: "", notice: "", request: Load }
+	initial = { home: Bool.False, resources: (exe.parent() ?? exe).to_str() ?? "", editing: Bool.False, more: Bool.False, moment: 0, moments: [], confirming: Bool.False, table, strings: I18n.strings(table,language), rtl: language == "ar", root, sessions: [], offset: 0, height: 660, width:1060, section:"speech",revision:0,video_command:"", selected: 0, document: "", saved: "", notice: "", request: Load }
 	Component.run_with!(perform!(initial), view, update, args.contains("--inspect"), perform!)
 }

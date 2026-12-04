@@ -106,7 +106,7 @@ final class HUDController {
                       case "expand": self.model.expanded.toggle(); self.updateContent()
                       case "hide": self.hide()
                       case "permission":
-                          if let permission = self.model.permission { SettingsModel.openPane(permission.rawValue) }
+                          if let permission = self.model.permission { SettingsModel.openPane(permission.settingsPane) }
                       case "sessions": self.model.onShowSessions()
                       case let command where command.hasPrefix("height "):
                           if let h = Double(command.dropFirst(7)), h.isFinite, let panel = self.panel {

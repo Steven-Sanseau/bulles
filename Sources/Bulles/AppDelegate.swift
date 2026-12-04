@@ -186,9 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
             do {
-                guard await AVCaptureDevice.requestAccess(for: .audio) else {
-                    throw RecordingPermission.microphone
-                }
+                try await RecordingPermission.authorizeMicrophone()
                 if videoSpec && !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
                     throw RecordingPermission.screen
                 }

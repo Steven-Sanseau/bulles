@@ -20,10 +20,15 @@ sign() { codesign --force --options runtime --timestamp --sign "$identity" "$@";
 for engine in ink panel; do
     sign --identifier "app.bulles.$engine" "$helper/Contents/Resources/$engine"
 done
-sign "$helper"
+sign --entitlements "$root/Resources/Recording.entitlements" "$helper"
 sign --identifier app.bulles.studio.engine "$res/engine"
-sign "$app"
+sign --entitlements "$root/Resources/Recording.entitlements" "$app"
 codesign --verify --deep --strict "$app"
+for recorder_bundle in "$helper" "$app"; do
+    codesign --display --xml --entitlements "$stage/entitlements.plist" "$recorder_bundle"
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.audio-input' "$stage/entitlements.plist")" == true ]]
+    rm "$stage/entitlements.plist"
+done
 for engine in "$res/engine" "$helper/Contents/Resources/ink" "$helper/Contents/Resources/panel"; do
     codesign --verify --strict "$engine"
 done
