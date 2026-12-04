@@ -157,10 +157,9 @@ view = |m| {
                 else editor("Clé API",Shadcn.password_input({value:m.secret,placeholder:tr(m,"Clé API"),on_change:|v| Secret(v)}),SaveSecret))]),
              group(tr(m,"Langues"),[pref(m,"Langue parlée",3,"speech"),pref(m,"Langue de l’interface",4,"language")])]
         }
-        header = Component.row(Tokens.space.none,[Component.fixed(84,Kit.space),Component.flex(1,Component.column(Tokens.space.none,[Component.flex(1,Kit.space),Component.fixed(30,page_title(tr(m,"Réglages de Bulles"))),Component.flex(1,Kit.space)]))])
         content = Component.surface({color:Theme.background,radius:Tokens.radius.none,padding:Tokens.layout.dialog},Component.column(Tokens.space.three,
             [Component.fixed(44,tabs)].concat(groups).append(Component.fixed(36,Kit.caption(at(m,11))))))
-        Component.surface({color:Theme.background,radius:Tokens.radius.none,padding:Tokens.space.none},Component.column(Tokens.space.none,[Component.fixed(42,header),Component.flex(1,content)]))
+        Component.surface({color:Theme.background,radius:Tokens.radius.none,padding:Tokens.space.none},Component.column(Tokens.space.none,[Component.fixed(30,Kit.space),Component.flex(1,content)]))
     } else {
         body_view = hud(m)
         expanded = at(m,7) == "on"

@@ -84,33 +84,51 @@ final class SpecMovie: NSObject, SCRecordingOutputDelegate, SCStreamOutput {
         }
     }
 
-    @MainActor private var usingPicker = false
+    // The picker grants access to its filter. Reuse that exact filter across clips.
+    @MainActor private static var sharedDisplay: SCContentFilter?
 
-    @MainActor private func chooseDisplay() async throws -> SCContentFilter {
-        if CGPreflightScreenCaptureAccess() {
+    @MainActor private func recordingFilter() async throws -> SCContentFilter {
+        if let shared = Self.sharedDisplay { return shared }
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            let pointer = CGEvent(source: nil)?.location ?? .zero
+            guard let display = content.displays.first(where: { CGDisplayBounds($0.displayID).contains(pointer) })
+                    ?? content.displays.first(where: { $0.displayID == CGMainDisplayID() })
+                    ?? content.displays.first else { throw Capture.Failure.noDisplay }
+            return SCContentFilter(display: display, excludingWindows: [])
+        } catch where Self.permissionError(error) == .screen {
             do {
-                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-                let point = CGEvent(source: nil)?.location ?? .zero
-                if let display = content.displays.first(where: { CGDisplayBounds($0.displayID).contains(point) }) {
-                    return SCContentFilter(display: display, excludingWindows: [])
-                }
-            } catch where SpecMovie.permissionError(error) == nil { throw error }
-            catch { /* The system picker can grant access to a single display. */ }
+                let shared = try await DisplayChoice().choose()
+                Self.sharedDisplay = shared
+                return shared
+            } catch {
+                SCContentSharingPicker.shared.isActive = false
+                throw error
+            }
         }
-        usingPicker = true
-        return try await DisplayChoice().choose()
     }
 
     @MainActor func start(at url: URL) async throws {
-        defer { if stream == nil { closePicker() } }
-        let filter = try await chooseDisplay()
+        let filter = try await recordingFilter()
+        do {
+            try await start(at: url, filter: filter)
+        } catch {
+            if filter === Self.sharedDisplay && Self.permissionError(error) == .screen {
+                Self.sharedDisplay = nil
+                SCContentSharingPicker.shared.isActive = false
+            }
+            throw error
+        }
+    }
+
+    @MainActor private func start(at url: URL, filter: SCContentFilter) async throws {
+        guard let display = filter.includedDisplays.first else { throw Capture.Failure.noDisplay }
         let config = SCStreamConfiguration()
         config.width = max(2, Int(filter.contentRect.width))
         config.height = max(2, Int(filter.contentRect.height))
         config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
         config.captureMicrophone = true
         config.showsCursor = true
-        guard let display = filter.includedDisplays.first else { throw Capture.Failure.noDisplay }
         frames.sync { screenBounds = CGDisplayBounds(display.displayID) }
         let capture = SCStream(filter: filter, configuration: config, delegate: nil)
         let file = SCRecordingOutputConfiguration()
@@ -127,12 +145,8 @@ final class SpecMovie: NSObject, SCRecordingOutputDelegate, SCStreamOutput {
         recording = output
     }
 
-    @MainActor private func closePicker() {
-        if usingPicker { SCContentSharingPicker.shared.isActive = false; usingPicker = false }
-    }
-
     @MainActor func stop() async throws {
-        defer { frames.sync { latest = nil }; closePicker() }
+        defer { frames.sync { latest = nil } }
         guard let stream, let events else { return }
         defer { self.stream = nil; recording = nil; completion = nil }
         try await stream.stopCapture()

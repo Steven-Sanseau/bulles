@@ -328,7 +328,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             dragRegion.topAnchor.constraint(equalTo: surface.topAnchor),
             dragRegion.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 80),
             dragRegion.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
-            dragRegion.heightAnchor.constraint(equalToConstant: 42),
+            dragRegion.heightAnchor.constraint(equalToConstant: 30),
         ])
     }
     private let prefs = UserDefaults.standard
@@ -336,6 +336,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         if window == nil {
             let w = BullesWindow(contentRect: CGRect(x: 0,y: 0,width: 690,height: 720), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
             w.contentMinSize = CGSize(width: 620,height: 610)
+            w.appearance = NSAppearance(named: .aqua)
+            w.titleVisibility = .visible
             w.title = InterfaceLanguage.text("Réglages de Bulles")
 
             w.isReleasedWhenClosed = false

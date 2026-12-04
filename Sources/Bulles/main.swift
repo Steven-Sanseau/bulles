@@ -80,7 +80,13 @@ if let command = arguments.first, command.hasPrefix("--") {
                 print("final: \(words.map { Segmenter.text($0) } ?? "<stream failed>")")
                 print("times: \(words?.map { "\($0.text)@\($0.start)" }.joined(separator: " ") ?? "")")
             case "--screen-status":
-                print(CGPreflightScreenCaptureAccess() ? "authorized" : "system picker required")
+                do {
+                    let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                    print(content.displays.isEmpty ? "no display available" : "authorized")
+                } catch {
+                    if SpecMovie.permissionError(error) == .screen { finish(1, "screen recording permission required") }
+                    throw error
+                }
             case "--annotation-index":
                 guard arguments.count >= 2 else { finish(2, "missing sessions directory") }
                 struct Index: Decodable {

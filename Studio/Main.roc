@@ -220,7 +220,7 @@ chip = |s,msg| Shadcn.keycap({label:s,state:Command,on_press:msg})
 record_button = |label| Shadcn.keycap({label,state:Accent,on_press:Record})
 # Annotation timestamps are relative to the original recording.
 elapsed = |time| time.split_on(":").take_first(3).fold(0.U64,|total,part| total*60+U64.min(9999,U64.from_str(part) ?? 0))
-settings_button = |_| Component.clickable(aligned("⚙︎",21,muted,Bool.True),Settings)
+settings_button = |m| Shadcn.icon_button({ path:m.resources.concat("/SettingsGear.png"), size:32, icon_size:16, on_press:Settings })
 side_link = |s,bg,fg,msg| Component.clickable(Component.surface({ color: bg, radius: Tokens.radius.md, padding: Tokens.space.none },Component.row(Tokens.space.none,[Component.fixed(8,Kit.space),Component.flex(1,aligned(s,14,fg,Bool.False))])),msg)
 view : Model -> Component(Action)
 view = |m| Component.listen(Component.listen(Component.listen(Component.listen(Component.themed(session_view(m)),"width",|s| Width(F32.from_str(s) ?? m.width)),"height",|s| Height(F32.from_str(s) ?? m.height)),"settings",|_| Settings),"language",|code| Language(code))
