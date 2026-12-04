@@ -193,7 +193,6 @@ perform! = |model| {
 text = |s, size, color| Shadcn.typography({ text: s, size, color })
 page_title = |s| Shadcn.weighted_text({ value: s, size: Tokens.font.heading, color: Theme.text, weight: 500, tracking: -0.022 })
 space = |h| Component.fixed(h, Kit.space)
-picture = |path| Component.plain(View.picture(path))
 ink : U32
 ink = Theme.text
 muted : U32
@@ -224,7 +223,10 @@ side_link = |s,bg,fg,msg| Component.clickable(Component.surface({ color: bg, rad
 view : Model -> Component(Action)
 view = |m| Component.listen(Component.listen(Component.listen(Component.listen(Component.themed(session_view(m)),"width",|s| Width(F32.from_str(s) ?? m.width)),"height",|s| Height(F32.from_str(s) ?? m.height)),"settings",|_| Settings),"language",|code| Language(code))
 session_view = |m| {
-    rail_chrome = 34 + 4 + 36 + 20 + 20 + 1 + 32 + 7 * Tokens.space.one_half + 2 * Tokens.layout.sidebar
+    rail_gap = Tokens.layout.toolbar_gap
+    title_clearance = Tokens.space.four
+    brand_height = Tokens.space.eight
+    rail_chrome = title_clearance + brand_height + Tokens.control.height + 20 + 20 + 1 + 32 + 7 * rail_gap + 2 * Tokens.layout.sidebar
     history = Shadcn.virtual_list({ count: m.sessions.len(), height: F32.max(0,m.height-rail_chrome), row_height: Tokens.activity.row_height, offset: m.offset, on_scroll: |v| Scroll(v),
         row_at: |index,height| {
             session = m.sessions.get(index) ?? { title: "", folder: "", video: Bool.False, order: 0,markers:[] }
@@ -233,9 +235,10 @@ session_view = |m| {
             Component.keyed(row,session.title)
         },
     })
-    rail = Component.surface({ color: Theme.side, radius: Tokens.radius.none, padding: Tokens.space.five }, Component.column(Tokens.space.one_half, [
-        Component.fixed(34, Component.row(Tokens.space.two, [Component.fixed(52,Kit.space),Component.fixed(34, picture(m.resources.concat("/AppIcon.icns"))), Component.flex(1, text("Bulles", 24, ink))])),
-        space(4), Component.fixed(36, record_button(tr(m, "Nouvelle capture"))),
+    rail = Component.surface({ color: Theme.side, radius: Tokens.radius.none, padding: Tokens.layout.sidebar }, Component.column(rail_gap, [
+        space(title_clearance),
+        Component.fixed(brand_height,Shadcn.sidebar_wordmark({path:m.resources.concat("/BullesWordmark.png"),width:brand_height*600/178,rtl:m.rtl})),
+        Component.fixed(Tokens.control.height, record_button(tr(m, "Nouvelle capture"))),
         space(20), Component.fixed(20, Shadcn.activity_header({title:tr(m,"Sessions"),detail:tr(m,"Annotations")})),
     ].append(Component.flex(1,history)).concat([ Component.fixed(1, Shadcn.separator),
         Component.fixed(32, Component.row(Tokens.space.none, if m.rtl [Component.fixed(32,settings_button(m)),Component.flex(1,Kit.space)] else [Component.flex(1,Kit.space),Component.fixed(32,settings_button(m))]))])))
