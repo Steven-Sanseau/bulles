@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var recentFolders: Set<String> = []
     private var finishingCount = 0
     private var processing: Bool { finishingCount > 0 }
+    private var lastStudioState: String?
     private var clock: Timer?
     /// Live transcription of the current session, and the words it has heard so far.
     private var stream: LiveSpeech?
@@ -301,7 +302,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hud.model.revision += 1
     }
 
-    private func stopRecording() {
+    func stopRecording() {
         guard capture.isRecording, let dir = sessionDir else { return }
         exitInspect()
         let duration = capture.stop()
@@ -335,6 +336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.refreshStatus()
                 self.finishQuitIfReady()
             }
+            let finalWords = Task { await stream?.finish(timeout: 8) }
             let videoWarning = await close.value
             if generation == self.panelGeneration {
                 self.settings.protectCredentials(false)
@@ -342,7 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             for task in tasks { await task.value }
             var session = Session(startedAt: started, durationMs: duration, annotations: capturedNotes.items)
-            if let words = await stream?.finish(timeout: 8), (!words.isEmpty || stream is FileSpeechStream) {
+            if let words = await finalWords.value, (!words.isEmpty || stream is FileSpeechStream) {
                 // The live transcript is complete: what was on screen is what gets exported.
                 Pipeline.apply(words, to: &session)
             } else {
@@ -397,8 +399,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.hud.show()
             } else {
                 let generation = self.panelGeneration
-                // Longer when there is a hint to read.
-                DispatchQueue.main.asyncAfter(deadline: .now() + (self.hud.model.hint == nil ? 1.2 : 3.5)) {
+                // Copy is complete. Return the screen promptly.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
                     if self.panelGeneration == generation { self.hud.hide() }
                 }
             }
@@ -559,6 +561,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Menu
 
     private func refreshStatus() {
+        let elapsed = capture.timeMs / 1000
+        let state = capture.isRecording ? String(format: "%d:%02d", elapsed / 60, elapsed % 60) : "idle"
+        if lastStudioState != state {
+            lastStudioState = state
+            NotificationCenter.default.post(name: Notification.Name("app.bulles.Studio.state"), object: state)
+        }
         guard let button = statusItem.button else { return }
         // Always the logo; it turns red while recording.
         if button.image !== Self.menuBarLogo { button.image = Self.menuBarLogo }

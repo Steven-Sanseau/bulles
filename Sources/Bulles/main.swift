@@ -635,6 +635,7 @@ application.delegate = delegate
 if isStudio {
     try RocDesktop.run { action in
         if action == "record" { delegate.startVideoSpec() }
+        else if action == "stop" { delegate.stopRecording() }
         else if action.hasPrefix("copy-session ") { delegate.copySession(named: String(action.dropFirst("copy-session ".count))) }
     }
 } else {

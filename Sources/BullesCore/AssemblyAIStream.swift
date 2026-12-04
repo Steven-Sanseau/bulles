@@ -80,13 +80,19 @@ public final class AssemblyAIStream: NSObject, URLSessionWebSocketDelegate {
                     return
                 }
                 self.waiters.append(continuation)
-                self.task?.send(.string("{\"type\":\"Terminate\"}")) { _ in }
+                if self.isOpen && self.waiters.count == 1 { self.sendTermination() }
                 self.queue.asyncAfter(deadline: .now() + timeout) {
                     if self.state != .finished { self.set(.failed("pas de réponse à la fin de la session")) }
                 }
             }
         }
         return queue.sync { state == .finished ? allWords() : nil }
+    }
+
+    private func sendTermination() {
+        task?.send(.string("{\"type\":\"Terminate\"}")) { [weak self] error in
+            if let error, let self { self.queue.async { self.set(.failed(error.localizedDescription)) } }
+        }
     }
 
     public func cancel() {
@@ -159,6 +165,7 @@ public final class AssemblyAIStream: NSObject, URLSessionWebSocketDelegate {
         isOpen = true
         for chunk in backlog { webSocketTask.send(.data(chunk)) { _ in } }
         backlog = []
+        if !waiters.isEmpty { sendTermination() }
     }
 
     public func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask,

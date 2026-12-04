@@ -15,15 +15,16 @@ import Readout
 import I18n
 
 Session : { folder : Str, title : Str, order : U64, video : Bool, markers : List(Str) }
-Action : [Language(Str), Dismiss, Cue(U64), SpeechScroll(U64), Moment(U64), More, Sync(Str), Select(U64), Scroll(F32), Height(F32), Width(F32), VideoAction(Str), Record, Settings, Reveal, CopySession, Trash, CancelTrash, ConfirmTrash]
+Action : [RecordingState(Str), Language(Str), Dismiss, Cue(U64), SpeechScroll(U64), Moment(U64), More, Sync(Str), Select(U64), Scroll(F32), Height(F32), Width(F32), VideoAction(Str), Record, Settings, Reveal, CopySession, Trash, CancelTrash, ConfirmTrash]
 MomentData : { speech : Str, file : Str, time : Str, id : Str, ms : Str }
-Model : { table : Str, resources : Str, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, width : F32, speech_offset : U64, revision : U64, video_command : Str, selected : U64, notice : Str, request : [Idle, Load, Check, Added(List(Str)), Read, Launch, Preferences, Folder, Copy(Str)] }
+Model : { recording : Str, table : Str, resources : Str, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, width : F32, speech_offset : U64, revision : U64, video_command : Str, selected : U64, notice : Str, request : [Idle, Load, Check, Added(List(Str)), Read, Launch, Preferences, Folder, Copy(Str)] }
 
 tr = |m, key| m.strings.get(key) ?? key
 
 update : Model, Action -> Model
 update = |m, action| match action {
 
+    RecordingState(value) => { ..m, recording: value }
     Language(code) => { ..m, strings:I18n.strings(m.table,code),rtl:code == "ar",notice:"" }
     Dismiss => { ..m, more: Bool.False, confirming: Bool.False }
     More => { ..m, more: !m.more, confirming: Bool.False }
@@ -152,7 +153,7 @@ perform! = |model| {
             if model.request != Load and m.sessions.get(m.selected).is_ok() and sorted.get(selected).map_ok(|entry| entry.folder) == m.sessions.get(m.selected).map_ok(|entry| entry.folder) { next } else { load_doc!(next) }
 		}
 		Launch => {
-            Stderr.line!("action:record") ?? {}
+            Stderr.line!(if m.recording == "idle" "action:record" else "action:stop") ?? {}
             { ..m, notice:"" }
         }
         Preferences => {
@@ -218,18 +219,18 @@ plate = |child| {
     Component.surface({color:Theme.edge,radius:Tokens.radius.xl,padding:Tokens.space.hairline},face)
 }
 chip = |s,msg| Shadcn.keycap({label:s,state:Command,on_press:msg})
-record_button = |label| Shadcn.keycap({label,state:Accent,on_press:Record})
+record_button = |m| Shadcn.keycap({label: if m.recording == "idle" tr(m,"Nouvelle capture") else tr(m,"Arrêter").concat("   ·   ").concat(m.recording),state:Accent,on_press:Record})
 # Annotation timestamps are relative to the original recording.
 elapsed = |time| time.split_on(":").take_first(3).fold(0.U64,|total,part| total*60+U64.min(9999,U64.from_str(part) ?? 0))
 settings_button = |m| Shadcn.icon_button({ path:m.resources.concat("/SettingsGear.png"), size:32, icon_size:16, on_press:Settings })
 side_link = |s,bg,fg,msg| Component.clickable(Component.surface({ color: bg, radius: Tokens.radius.md, padding: Tokens.space.none },Component.row(Tokens.space.none,[Component.fixed(8,Kit.space),Component.flex(1,aligned(s,14,fg,Bool.False))])),msg)
 view : Model -> Component(Action)
-view = |m| Component.listen(Component.listen(Component.listen(Component.listen(Component.themed(session_view(m)),"width",|s| Width(F32.from_str(s) ?? m.width)),"height",|s| Height(F32.from_str(s) ?? m.height)),"settings",|_| Settings),"language",|code| Language(code))
+view = |m| Component.listen(Component.listen(Component.listen(Component.listen(Component.listen(Component.themed(session_view(m)),"state",|s| RecordingState(s)),"width",|s| Width(F32.from_str(s) ?? m.width)),"height",|s| Height(F32.from_str(s) ?? m.height)),"settings",|_| Settings),"language",|code| Language(code))
 session_view = |m| {
     rail_gap = Tokens.layout.toolbar_gap
     title_clearance = Tokens.space.four
     brand_height = Tokens.space.eight
-    rail_chrome = title_clearance + brand_height + Tokens.control.height + 20 + 20 + 1 + 32 + 7 * rail_gap + 2 * Tokens.layout.sidebar
+    rail_chrome = title_clearance + brand_height + Tokens.control.height + Tokens.space.two + 20 + 1 + 32 + 7 * rail_gap + 2 * Tokens.layout.sidebar
     history = Shadcn.virtual_list({ count: m.sessions.len(), height: F32.max(0,m.height-rail_chrome), row_height: Tokens.activity.row_height, offset: m.offset, on_scroll: |v| Scroll(v),
         row_at: |index,height| {
             session = m.sessions.get(index) ?? { title: "", folder: "", video: Bool.False, order: 0,markers:[] }
@@ -241,11 +242,11 @@ session_view = |m| {
     rail = Component.surface({ color: Theme.side, radius: Tokens.radius.none, padding: Tokens.layout.sidebar }, Component.column(rail_gap, [
         space(title_clearance),
         Component.fixed(brand_height,Component.row(Tokens.space.one,[
-            Component.fixed(brand_height,Component.plain(View.picture(m.resources.concat("/AppIcon.icns")))),
+            Component.fixed(Tokens.space.one,Kit.space),Component.fixed(brand_height,Component.plain(View.picture(m.resources.concat("/AppIcon.icns")))),
             Component.flex(1,Shadcn.sidebar_wordmark({path:m.resources.concat("/BullesWordmark.png"),width:brand_height*600/178,rtl:m.rtl}))
         ])),
-        Component.fixed(Tokens.control.height, Component.row(0,[Component.fixed(Tokens.space.one,Kit.space),Component.flex(1,record_button(tr(m,"Nouvelle capture"))),Component.fixed(Tokens.space.one,Kit.space)])),
-        space(20), Component.fixed(20, Shadcn.activity_header({title:tr(m,"Sessions"),detail:tr(m,"Annotations")})),
+        Component.fixed(Tokens.control.height, Component.row(0,[Component.fixed(Tokens.space.two,Kit.space),Component.flex(1,record_button(m)),Component.fixed(Tokens.space.two,Kit.space)])),
+        space(Tokens.space.two), Component.fixed(20, Shadcn.activity_header({title:tr(m,"Sessions"),detail:tr(m,"Annotations")})),
     ].append(Component.flex(1,history)).concat([ Component.fixed(1, Shadcn.separator),
         Component.fixed(32, Component.row(Tokens.space.none, if m.rtl [Component.fixed(32,settings_button(m)),Component.flex(1,Kit.space)] else [Component.flex(1,Kit.space),Component.fixed(32,settings_button(m))]))])))
     content = match m.sessions.get(m.selected) {
@@ -253,7 +254,7 @@ session_view = |m| {
             Component.fixed(78,plate(Component.row(Tokens.space.three,[Component.fixed(173,Readout.clock("--:--:--")),Component.flex(1,aligned(tr(m,"Sessions"),14,muted,Bool.False))]))),
             space(4), Component.fixed(30, page_title(tr(m, "Votre première spécification"))),
             Component.fixed(44, text(tr(m, "Enregistrez l’écran, expliquez la modification et entourez la zone concernée."), 16, muted)),
-            Component.fixed(40, Component.row(Tokens.space.none, [Component.fixed(214, record_button(tr(m, "Nouvelle capture"))), Component.flex(1, Kit.space)])),
+            Component.fixed(40, Component.row(Tokens.space.none, [Component.fixed(214, record_button(m)), Component.flex(1, Kit.space)])),
         ])
         Ok(s) => {
             n = m.moments.get(m.moment) ?? { speech: "", file: "", time: "", id:"rest",ms:"" }
@@ -312,6 +313,6 @@ main! = |args| {
 	exe = Env.exe_path!() ?? Path.utf8("")
 	table = Path.read_utf8!((exe.parent() ?? exe).join("Interface.tsv")) ?? ""
 	initial : Model
-	initial = { resources: (exe.parent() ?? exe).to_str() ?? "", more: Bool.False, moment: 0, moments: [], confirming: Bool.False, table, strings: I18n.strings(table,language), rtl: language == "ar", root, sessions: [], offset: 0, height: 660, width:1060, speech_offset:0,revision:0,video_command:"", selected: 0, notice: "", request: Load }
+	initial = { recording:"idle", resources: (exe.parent() ?? exe).to_str() ?? "", more: Bool.False, moment: 0, moments: [], confirming: Bool.False, table, strings: I18n.strings(table,language), rtl: language == "ar", root, sessions: [], offset: 0, height: 660, width:1060, speech_offset:0,revision:0,video_command:"", selected: 0, notice: "", request: Load }
 	Component.run_with!(perform!(initial), view, update, args.contains("--inspect"), perform!)
 }
