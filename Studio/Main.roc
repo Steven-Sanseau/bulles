@@ -244,7 +244,7 @@ session_view = |m| {
             Component.fixed(brand_height,Component.plain(View.picture(m.resources.concat("/AppIcon.icns")))),
             Component.flex(1,Shadcn.sidebar_wordmark({path:m.resources.concat("/BullesWordmark.png"),width:brand_height*600/178,rtl:m.rtl}))
         ])),
-        Component.fixed(Tokens.control.height, record_button(tr(m, "Nouvelle capture"))),
+        Component.fixed(Tokens.control.height, Component.row(0,[Component.fixed(Tokens.space.one,Kit.space),Component.flex(1,record_button(tr(m,"Nouvelle capture"))),Component.fixed(Tokens.space.one,Kit.space)])),
         space(20), Component.fixed(20, Shadcn.activity_header({title:tr(m,"Sessions"),detail:tr(m,"Annotations")})),
     ].append(Component.flex(1,history)).concat([ Component.fixed(1, Shadcn.separator),
         Component.fixed(32, Component.row(Tokens.space.none, if m.rtl [Component.fixed(32,settings_button(m)),Component.flex(1,Kit.space)] else [Component.flex(1,Kit.space),Component.fixed(32,settings_button(m))]))])))
@@ -276,7 +276,7 @@ session_view = |m| {
                 Component.fixed(32,chip("›",Moment(U64.min(m.moment+1,m.moments.len().minus_saturated(1)))))]
             controls = Component.row(Tokens.layout.action_gap,[
                 Component.flex(1,aligned(tr(m,"Transcription"),16,ink,Bool.False))
-            ].concat(nav).concat(if m.moments.any(|note| note.speech != "" or note.file != "") [Component.fixed(156,chip(tr(m,"Copier la session"),CopySession))] else []))
+            ].concat(if s.video [] else nav).concat(if m.moments.any(|note| note.speech != "" or note.file != "") [Component.fixed(156,chip(tr(m,"Copier la session"),CopySession))] else []))
             page_width = F32.max(100,m.width-230-2*Tokens.layout.page)
             shot_width = F32.min(174,page_width*0.27)
             text_width = F32.max(80,page_width-42-(if n.file == "" 0 else shot_width+Tokens.space.three))
@@ -284,8 +284,9 @@ session_view = |m| {
             visible = if s.video 3.U64 else U64.max(3,((m.height-235)/23).floor_to_u64_try() ?? 3)
             speech = Shadcn.scroll_area({children:lines.map(|line| text(line,16,ink)),visible,offset:m.speech_offset,on_scroll:|v| SpeechScroll(v)})
             passage = Component.surface({color:Theme.surface,radius:Tokens.radius.md,padding:Tokens.space.three},Component.row(Tokens.space.three,[Component.flex(1,speech)].concat(if n.file == "" [] else [Component.fixed(shot_width,Component.plain(View.picture_top(s.folder.concat("/").concat(n.file))))])))
-            tools = Component.row(Tokens.layout.action_gap,[Component.flex(1,Kit.space),Component.fixed(96,chip(tr(m,"Rogner"),VideoAction("trim"))),Component.fixed(116,chip(tr(m,"Exporter…"),VideoAction("export")))])
-            Component.column(Tokens.layout.field_gap,[Component.fixed(54,header)].concat(if s.video [Component.flex(1,player)] else []).concat([Component.fixed(36,controls),if s.video Component.fixed(102,passage) else Component.flex(1,passage)]).concat(if s.video [Component.fixed(36,tools)] else []))
+            edit_bar = Component.surface({color:paper,radius:Tokens.radius.none,padding:Tokens.space.one},Component.row(Tokens.layout.action_gap,nav.concat([Component.flex(1,Kit.space),Component.fixed(166,chip(tr(m,"Découper la vidéo…"),VideoAction("trim"))),Component.fixed(166,chip(tr(m,"Exporter la vidéo…"),VideoAction("export")))])))
+            editor = Component.column(Tokens.space.none,[Component.flex(1,player),Component.fixed(44,edit_bar)])
+            Component.column(Tokens.layout.field_gap,[Component.fixed(54,header)].concat(if s.video [Component.flex(1,editor)] else []).concat([Component.fixed(36,controls),if s.video Component.fixed(102,passage) else Component.flex(1,passage)]))
 
         }
     }
@@ -294,7 +295,7 @@ session_view = |m| {
     has_images = m.moments.any(|note| note.file != "")
     items = if m.confirming [side_link(tr(m,"Annuler"),paper,ink,CancelTrash),side_link(tr(m,"Mettre à la corbeille"),paper,accent,ConfirmTrash)]
         else [side_link(tr(m, if has_images "Voir les captures" else "Ouvrir le dossier"),paper,ink,Reveal)].append(side_link(tr(m,"Mettre à la corbeille"),paper,accent,Trash))
-    menu = Component.surface({ color: Theme.edge,radius: Tokens.radius.md,padding: Tokens.space.hairline },Component.surface({ color: paper,radius: Tokens.radius.md,padding: Tokens.space.one }, Component.column(Tokens.space.hairline,items.map(|c| Component.flex(1,c)))))
+    menu = Component.surface({ color: Theme.edge,radius: Tokens.radius.md,padding: Tokens.space.hairline },Component.surface({ color: paper,radius: Tokens.radius.md-Tokens.space.hairline,padding: Tokens.space.one }, Component.column(Tokens.space.hairline,items.map(|c| Component.flex(1,c)))))
     screen = if m.more Component.listen(Component.popup(base,menu,218,if items.len() == 2 82 else 118,Dismiss),"escape",|_| Dismiss) else base
     shortcuts = Component.listen(screen,"session-shortcut",|key| match key {
         "previous" => Moment(m.moment.minus_saturated(1))
