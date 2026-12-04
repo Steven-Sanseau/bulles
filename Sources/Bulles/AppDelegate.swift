@@ -187,9 +187,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             do {
                 try await RecordingPermission.authorizeMicrophone()
-                if videoSpec && !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
-                    throw RecordingPermission.screen
-                }
                 let formatter = DateFormatter()
                 formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss-SSS"
                 var timestamp = Date()
@@ -232,11 +229,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 movie = nil
                 _ = await closingMovie?.value
                 settings.protectCredentials(false)
-                lastError = error.localizedDescription
+                let failure = SpecMovie.permissionError(error) ?? error
+                lastError = failure.localizedDescription
                 hud.model.phase = .done
-                hud.model.permission = error as? RecordingPermission
+                hud.model.permission = failure as? RecordingPermission
                 hud.model.notice = InterfaceLanguage.text("Enregistrement impossible")
-                hud.model.warning = error.localizedDescription
+                hud.model.warning = failure.localizedDescription
                 hud.show()
                 completion(false)
             }
@@ -513,7 +511,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let storedZoom = UserDefaults.standard.double(forKey: "zoom")
         let zoom = CGFloat(storedZoom >= 1 ? storedZoom : 2)
         let queue = axQueue
+        let recording = movie
         let task = Task { [weak self] in
+            let sharedDisplay = await MainActor.run { recording?.sharedDisplay }
             async let described: ElementInfo? = withCheckedContinuation { continuation in
                 queue.async { continuation.resume(returning: element.map(AX.describe)) }
             }
@@ -521,7 +521,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let failure: String?
             do {
                 try await Capture.shot(cursor: cursor, element: frame, badge: index, zoom: zoom,
-                                       hideOwnWindows: !inBulles, overlayWindows: overlayWindows, stroke: stroke, contour: contour,
+                                       sharedDisplay: sharedDisplay, hideOwnWindows: !inBulles, overlayWindows: overlayWindows, stroke: stroke, contour: contour,
                                        to: dir.appendingPathComponent(fileName))
                 screenshot = fileName
                 failure = nil

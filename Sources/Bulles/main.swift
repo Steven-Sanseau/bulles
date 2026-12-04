@@ -79,6 +79,22 @@ if let command = arguments.first, command.hasPrefix("--") {
                 let words = await stream.finish(timeout: 8)
                 print("final: \(words.map { Segmenter.text($0) } ?? "<stream failed>")")
                 print("times: \(words?.map { "\($0.text)@\($0.start)" }.joined(separator: " ") ?? "")")
+            case "--screen-status":
+                print(CGPreflightScreenCaptureAccess() ? "authorized" : "system picker required")
+            case "--annotation-index":
+                guard arguments.count >= 2 else { finish(2, "missing sessions directory") }
+                struct Index: Decodable {
+                    struct Mark: Decodable { let timeMs: Int }
+                    let annotations: [Mark]
+                }
+                let root = URL(fileURLWithPath: arguments[1])
+                let folders = arguments.count > 2 ? Array(arguments.dropFirst(2)) : try FileManager.default.contentsOfDirectory(atPath: root.path)
+                for name in folders where !name.contains("/") && !name.contains("\t") && !name.contains("\n") {
+                    let url = root.appendingPathComponent(name).appendingPathComponent("session.json")
+                    if let data = try? Data(contentsOf: url), let index = try? JSONDecoder().decode(Index.self, from: data) {
+                        print(name + "\t" + index.annotations.map { String($0.timeMs) }.joined(separator: ","))
+                    }
+                }
             case "--mic-status":
                 let status = AVCaptureDevice.authorizationStatus(for: .audio)
                 switch status {

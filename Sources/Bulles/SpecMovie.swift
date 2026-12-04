@@ -1,5 +1,38 @@
 import AppKit
-import ScreenCaptureKit
+@preconcurrency import ScreenCaptureKit
+
+/// A display chosen in the system picker is authorized for this recording.
+@MainActor
+private final class DisplayChoice: NSObject, SCContentSharingPickerObserver {
+    private var answer: CheckedContinuation<SCContentFilter, Error>?
+    func choose() async throws -> SCContentFilter {
+        let picker = SCContentSharingPicker.shared
+        var config = SCContentSharingPickerConfiguration()
+        config.allowedPickerModes = [.singleDisplay]
+        config.allowsChangingSelectedContent = false
+        picker.defaultConfiguration = config
+        picker.add(self)
+        picker.isActive = true
+        defer { picker.remove(self) }
+        return try await withCheckedThrowingContinuation { continuation in
+            answer = continuation
+            picker.present(using: .display)
+        }
+    }
+    private func finish(_ result: Result<SCContentFilter, Error>) {
+        answer?.resume(with: result)
+        answer = nil
+    }
+    nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter, for stream: SCStream?) {
+        Task { @MainActor in self.finish(.success(filter)) }
+    }
+    nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker, didCancelFor stream: SCStream?) {
+        Task { @MainActor in self.finish(.failure(CocoaError(.userCancelled))) }
+    }
+    nonisolated func contentSharingPickerStartDidFailWithError(_ error: Error) {
+        Task { @MainActor in self.finish(.failure(error)) }
+    }
+}
 
 /// The movie records the display under the pointer, with microphone audio. The existing
 /// audio pipeline also keeps its timestamped PCM stream for the session transcript.
@@ -9,19 +42,40 @@ final class SpecMovie: NSObject, SCRecordingOutputDelegate {
     private var completion: AsyncStream<String?>.Continuation?
     private var events: AsyncStream<String?>?
 
-    func start(at url: URL) async throws {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        let point = CGEvent(source: nil)?.location ?? .zero
-        guard let display = content.displays.first(where: { CGDisplayBounds($0.displayID).contains(point) }) else {
-            throw NSError(domain: "Bulles", code: 2, userInfo: [NSLocalizedDescriptionKey: "Écran indisponible."])
+    static func permissionError(_ error: Error) -> RecordingPermission? {
+        if let permission = error as? RecordingPermission { return permission }
+        let ns = error as NSError
+        return ns.domain == SCStreamErrorDomain && ns.code == SCStreamError.Code.userDeclined.rawValue ? .screen : nil
+    }
+
+    @MainActor private(set) var sharedDisplay: SCContentFilter?
+    @MainActor private var usingPicker = false
+
+    @MainActor private func chooseDisplay() async throws -> SCContentFilter {
+        if CGPreflightScreenCaptureAccess() {
+            do {
+                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                let point = CGEvent(source: nil)?.location ?? .zero
+                if let display = content.displays.first(where: { CGDisplayBounds($0.displayID).contains(point) }) {
+                    return SCContentFilter(display: display, excludingWindows: [])
+                }
+            } catch where SpecMovie.permissionError(error) == nil { throw error }
+            catch { /* The system picker can grant access to a single display. */ }
         }
+        usingPicker = true
+        return try await DisplayChoice().choose()
+    }
+
+    @MainActor func start(at url: URL) async throws {
+        defer { if stream == nil { closePicker() } }
+        let filter = try await chooseDisplay()
         let config = SCStreamConfiguration()
-        config.width = display.width
-        config.height = display.height
+        config.width = max(2, Int(filter.contentRect.width))
+        config.height = max(2, Int(filter.contentRect.height))
         config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
         config.captureMicrophone = true
         config.showsCursor = true
-        let capture = SCStream(filter: SCContentFilter(display: display, excludingWindows: []), configuration: config, delegate: nil)
+        let capture = SCStream(filter: filter, configuration: config, delegate: nil)
         let file = SCRecordingOutputConfiguration()
         file.outputURL = url
         file.outputFileType = .mov
@@ -31,11 +85,17 @@ final class SpecMovie: NSObject, SCRecordingOutputDelegate {
         completion = pair.continuation
         try capture.addRecordingOutput(output)
         try await capture.startCapture()
+        sharedDisplay = usingPicker ? filter : nil
         stream = capture
         recording = output
     }
 
-    func stop() async throws {
+    @MainActor private func closePicker() {
+        if usingPicker { SCContentSharingPicker.shared.isActive = false; usingPicker = false }
+    }
+
+    @MainActor func stop() async throws {
+        defer { sharedDisplay = nil; closePicker() }
         guard let stream, let events else { return }
         defer { self.stream = nil; recording = nil; completion = nil }
         try await stream.stopCapture()

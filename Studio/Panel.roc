@@ -118,8 +118,7 @@ view = |m| {
         }))
     } else if at(m, 0) == "settings" {
         names = ["Transcription","Autorisations","Raccourcis","Capture"]
-        strip = Component.row(Tokens.space.one,[0.U64,3,1,2].map(|i| Component.flex(1,Component.keyed(Shadcn.keycap({label:tr(m,names.get(i) ?? ""),state:Selection(i == m.page),on_press:Page(i)}),i.to_str()))))
-        tabs = { ..strip,node:View.radio_group(strip.node) }
+        tabs = Shadcn.tabs({value:m.page,on_change:|i| Page(i),options:[0.U64,3,1,2].map(|i| {key:i.to_str(),label:tr(m,names.get(i) ?? ""),value:i})})
         groups = if m.page == 1 {
             rows = [("Accessibilité",13.U64,"accessibility"),("Enregistrement de l'écran",14,"screen"),("Microphone",15,"mic")].map(|p| {
                 (label,index,cmd) = p

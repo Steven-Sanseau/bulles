@@ -25,21 +25,27 @@ enum Capture {
     ///     element is in Bulles itself: then only the highlight windows are left out.
     ///   - overlayWindows: the highlight windows.
     static func shot(cursor: CGPoint, element: CGRect?, badge: Int, zoom: CGFloat,
-                     hideOwnWindows: Bool, overlayWindows: Set<CGWindowID>, stroke: [CGPoint] = [], contour: ComponentContour = ComponentContour(), to url: URL) async throws {
+                     sharedDisplay: SCContentFilter? = nil, hideOwnWindows: Bool, overlayWindows: Set<CGWindowID>, stroke: [CGPoint] = [], contour: ComponentContour = ComponentContour(), to url: URL) async throws {
         var displayID: CGDirectDisplayID = 0
         var count: UInt32 = 0
         guard CGGetDisplaysWithPoint(cursor, 1, &displayID, &count) == .success, count > 0 else { throw Failure.noDisplay }
         let bounds = CGDisplayBounds(displayID)
 
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let display = content.displays.first(where: { $0.displayID == displayID }) else { throw Failure.noDisplay }
-        // Our own overlay must not appear in the picture: the marks are drawn afterwards.
         let filter: SCContentFilter
-        if hideOwnWindows {
-            let ownApp = content.applications.filter { $0.processID == getpid() }
-            filter = SCContentFilter(display: display, excludingApplications: ownApp, exceptingWindows: [])
+        if let sharedDisplay {
+            guard sharedDisplay.includedDisplays.contains(where: { $0.displayID == displayID }) else { throw Failure.noDisplay }
+            filter = sharedDisplay
         } else {
-            filter = SCContentFilter(display: display, excludingWindows: content.windows.filter { overlayWindows.contains($0.windowID) })
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            guard let display = content.displays.first(where: { $0.displayID == displayID }) else { throw Failure.noDisplay }
+            // Our own overlay must not appear in the picture: the marks are drawn afterwards.
+            if hideOwnWindows {
+                let ownApp = content.applications.filter { $0.processID == getpid() }
+                filter = SCContentFilter(display: display, excludingApplications: ownApp, exceptingWindows: [])
+            } else {
+                filter = SCContentFilter(display: display, excludingWindows: content.windows.filter { overlayWindows.contains($0.windowID) })
+            }
+
         }
 
         let region = Framing.strokeRegion(stroke, display: bounds) ?? Framing.region(cursor: cursor, element: element, display: bounds, zoom: zoom)

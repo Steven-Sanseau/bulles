@@ -13,10 +13,10 @@ import View
 import Readout
 import I18n
 
-Session : { folder : Str, title : Str, order : U64, video : Bool }
+Session : { folder : Str, title : Str, order : U64, video : Bool, markers : List(Str) }
 Action : [Language(Str), Dismiss, Home, Library, ShowEdit, Seek(U64), Moment(U64), More, Sync(Str), Refresh, Select(U64), Scroll(F32), Height(F32), Width(F32), Section(Str), VideoAction(Str), VideoSeek(U64), Edit(Str), Save, Record, Settings, Reveal, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
 MomentData : { speech : Str, file : Str, time : Str }
-Model : { table : Str, home : Bool, resources : Str, editing : Bool, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, width : F32, section : Str, revision : U64, video_command : Str, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Check, Added(List(Str)), Read, Write, Launch, Preferences, Folder, Copy(Str)] }
+Model : { initials : Str, table : Str, home : Bool, resources : Str, editing : Bool, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, width : F32, section : Str, revision : U64, video_command : Str, selected : U64, document : Str, saved : Str, notice : Str, request : [Idle, Load, Check, Added(List(Str)), Read, Write, Launch, Preferences, Folder, Copy(Str)] }
 
 tr = |m, key| m.strings.get(key) ?? key
 
@@ -104,6 +104,15 @@ perform! = |model| {
                 _ => (Path.list!(Path.utf8(m.root)) ?? []).map(|entry| (entry.filename() ?? entry).to_str() ?? "")
             }
             var $sessions = if incremental m.sessions.keep_if(|s| !names.contains(s.title)) else []
+            helper = Path.utf8(m.resources).join("Bulles.app/Contents/MacOS/Bulles").to_str() ?? ""
+            args = ["--annotation-index",m.root].concat(if incremental names else [])
+            index_result = Cmd.new(OsStr.utf8(helper)).args(args.map(OsStr.utf8)).run!()
+            index_lines = match index_result { Ok(out) => out.stdout_utf8_lossy().split_on("\n"), Err(_) => [] }
+            var $index = Dict.empty()
+            for line in index_lines {
+                pair = line.split_on("\t")
+                if pair.len() == 2 { $index = $index.insert(pair.first() ?? "",pair.last() ?? "") }
+            }
             for title in names {
 				folder = Path.utf8(m.root).join(title)
 				video = Path.is_file!(folder.join("ecran.mov")) ?? Bool.False
@@ -111,7 +120,11 @@ perform! = |model| {
 					digits = title.to_utf8().keep_if(|c| c >= 48 and c <= 57)
 					stamp = U64.from_str(Str.from_utf8(digits) ?? "") ?? 0
 					order = if (digits.len() == 14) stamp * 1000 else stamp
-					$sessions = $sessions.append({ folder: folder.to_str() ?? "", title, order, video })
+					markers = match $index.get(title) {
+                        Ok(csv) => csv.split_on(",").keep_if(|v| !v.is_empty())
+                        Err(_) => (Path.read_utf8!(folder.join("session.md")) ?? "").split_on("\n").keep_if(|v| v.starts_with("## ") and v.ends_with(")") and v.contains(" · ")).map(|v| (elapsed((v.split_on("(").last() ?? "").drop_suffix(")"))*1000).to_str())
+                    }
+                    $sessions = $sessions.append({ folder: folder.to_str() ?? "", title, order, video, markers })
 				}
 			}
 			sorted = $sessions.sort_with(|a, b| if (a.order > b.order) Before else if (a.order < b.order) After else Same)
@@ -123,9 +136,9 @@ perform! = |model| {
                 Ok(previous) => sorted.find_first_index(|entry| entry.folder == previous.folder) ?? 0
                 Err(_) => 0
             }
-            first = (m.offset / 34).floor_to_u64_try() ?? 0
+            first = (m.offset / Tokens.activity.row_height).floor_to_u64_try() ?? 0
             offset = if m.offset <= 0 0 else match m.sessions.get(first) {
-                Ok(anchor) => (sorted.find_first_index(|entry| entry.folder == anchor.folder) ?? first).to_f32()*34 + m.offset-first.to_f32()*34
+                Ok(anchor) => (sorted.find_first_index(|entry| entry.folder == anchor.folder) ?? first).to_f32()*Tokens.activity.row_height + m.offset-first.to_f32()*Tokens.activity.row_height
                 Err(_) => m.offset
             }
             next = { ..m,sessions:sorted,selected,offset,confirming:Bool.False,notice:"" }
@@ -185,7 +198,7 @@ landing = |m| {
         ])),Select(0))
         Err(_) => Kit.space
     }
-    top = Component.row(Tokens.space.two,[Component.fixed(36,picture(m.resources.concat("/AppIcon.icns"))),Component.flex(1,aligned("Bulles Studio",22,ink,Bool.False)),Component.fixed(88,chip(tr(m,"Sessions"),Library)),Component.fixed(128,chip(tr(m,"Réglages…"),Settings))])
+    top = Component.row(Tokens.space.two,[Component.fixed(36,picture(m.resources.concat("/AppIcon.icns"))),Component.flex(1,aligned("Bulles Studio",22,ink,Bool.False)),Component.fixed(88,chip(tr(m,"Sessions"),Library)),Component.fixed(36,settings_button(m)),Component.fixed(32,Shadcn.avatar(m.initials))])
     console = plate(Component.column(Tokens.space.four,[Component.fixed(28,text(tr(m,"Écran, micro et stylo"),17,muted)),Component.flex(1,Component.column(Tokens.space.none,[Component.flex(1,Kit.space),Component.fixed(30,page_title(tr(m,"Capture commentée"))),Component.flex(1,Kit.space)])),Component.fixed(42,Component.row(Tokens.space.two,[Component.fixed(210,record_button(tr(m,"Démarrer l'enregistrement"))),Component.flex(1,Kit.space)]))]))
     Component.surface({color:paper,radius:Tokens.radius.none,padding:Tokens.layout.page},Component.column(Tokens.space.four,[
         Component.fixed(46,top),Component.fixed(1,Kit.separator),Component.flex(1,Kit.space),
@@ -217,26 +230,27 @@ chip = |s,msg| Shadcn.keycap({label:s,state:Command,on_press:msg})
 record_button = |label| Shadcn.keycap({label,state:Accent,on_press:Record})
 # Annotation timestamps are relative to the original recording.
 elapsed = |time| time.split_on(":").take_first(3).fold(0.U64,|total,part| total*60+U64.min(9999,U64.from_str(part) ?? 0))
+settings_button = |_| Component.clickable(aligned("⚙︎",21,muted,Bool.True),Settings)
 side_link = |s,bg,fg,msg| Component.clickable(Component.surface({ color: bg, radius: Tokens.radius.md, padding: Tokens.space.none },Component.row(Tokens.space.none,[Component.fixed(8,Kit.space),Component.flex(1,aligned(s,14,fg,Bool.False))])),msg)
 view : Model -> Component(Action)
 view = |m| Component.listen(Component.listen(Component.listen(Component.listen(Component.themed(session_view(m)),"width",|s| Width(F32.from_str(s) ?? m.width)),"height",|s| Height(F32.from_str(s) ?? m.height)),"settings",|_| Settings),"language",|code| Language(code))
 session_view = |m| {
     if m.home { return Component.listen(landing(m), "refresh", |names| Sync(names)) }
     # Fixed header, footer, gaps and padding occupy 300 points in the rail.
-    history = Shadcn.virtual_list({ count: m.sessions.len(), height: F32.max(0,m.height-300), row_height: 34.F32, offset: m.offset, on_scroll: |v| Scroll(v),
+    history = Shadcn.virtual_list({ count: m.sessions.len(), height: F32.max(0,m.height-300), row_height: Tokens.activity.row_height, offset: m.offset, on_scroll: |v| Scroll(v),
         row_at: |index,height| {
-            session = m.sessions.get(index) ?? { title: "", folder: "", video: Bool.False, order: 0 }
+            session = m.sessions.get(index) ?? { title: "", folder: "", video: Bool.False, order: 0,markers:[] }
             fill = if index == m.selected Theme.sunk else 0x00000000
-            row = if height >= 19 side_link(display_date(session.title),fill,ink,Select(index)) else Component.clickable(Component.surface({color:fill,radius:Tokens.radius.xs,padding:Tokens.space.none},Kit.space),Select(index))
+            row = if height >= 19 Shadcn.activity_row({time:session_clock(session.title),title:session.title.split_on("_").first() ?? session.title,detail:session.markers.len().to_str(),selected:index == m.selected,on_press:Select(index)}) else Component.clickable(Component.surface({color:fill,radius:Tokens.radius.xs,padding:Tokens.space.none},Kit.space),Select(index))
             Component.keyed(row,session.title)
         },
     })
     rail = Component.surface({ color: Theme.side, radius: Tokens.radius.none, padding: Tokens.space.five }, Component.column(Tokens.space.one_half, [
         Component.fixed(34, Component.row(Tokens.space.two, [Component.fixed(52,Kit.space),Component.fixed(34, picture(m.resources.concat("/AppIcon.icns"))), Component.flex(1, text("Bulles", 24, ink))])),
         Component.fixed(31, side_link(tr(m,"Studio"),0x00000000,muted,Home)), space(4), Component.fixed(36, record_button(tr(m, "Nouvelle capture"))),
-        space(20), Component.fixed(20, Component.row(Tokens.space.none,[Component.fixed(8,Kit.space),Component.flex(1,text(tr(m,"Sessions"),13,muted))])),
+        space(20), Component.fixed(20, Component.row(Tokens.space.none,[Component.fixed(8,Kit.space),Component.flex(1,text(tr(m,"Sessions"),13,muted)),Component.fixed(80,aligned(tr(m,"Annotations"),11,muted,Bool.True))])),
     ].append(Component.flex(1,history)).concat([ Component.fixed(1, Shadcn.separator),
-        Component.fixed(30, side_link(tr(m, "Actualiser"),0x00000000,muted,Refresh)), Component.fixed(30, side_link(tr(m, "Réglages de Bulles").concat("  ⌘,"),0x00000000,muted,Settings))])))
+        Component.fixed(30, side_link(tr(m, "Actualiser"),0x00000000,muted,Refresh)), Component.fixed(34, Component.row(Tokens.space.one,[Component.flex(1,side_link(tr(m,"Réglages…"),0x00000000,muted,Settings)),Component.fixed(32,settings_button(m)),Component.fixed(32,Shadcn.avatar(m.initials))]))])))
     content = match m.sessions.get(m.selected) {
         Err(_) => Component.column(Tokens.space.three, [
             Component.fixed(78,plate(Component.row(Tokens.space.three,[Component.fixed(173,Readout.clock("--:--:--")),Component.flex(1,aligned(tr(m,"Sessions"),14,muted,Bool.False))]))),
@@ -252,11 +266,11 @@ session_view = |m| {
                 Component.fixed(42,Component.menu_anchor(chip("…",More)))])
             has_shots = m.moments.any(|note| note.file != "")
             tab_options = (if s.video [{key:"video",label:tr(m,"Vidéo"),value:"video"}] else []).append({key:"speech",label:tr(m,"Transcription"),value:"speech"}).concat(if has_shots [{key:"shots",label:tr(m,"Captures d’écran"),value:"shots"}] else [])
-            tabs = Shadcn.keycap_tabs({ value:m.section,on_change:|v| Section(v),options:tab_options })
+            tabs = Shadcn.tabs({ value:m.section,on_change:|v| Section(v),options:tab_options })
             display = if m.editing [Component.flex(1, Shadcn.textarea({ value: m.document, on_change: |v| Edit(v) }))]
                 else if m.section == "video" and s.video {
-                    viewport = Component.surface({color:Theme.display,radius:Tokens.radius.lg,padding:Tokens.space.one}, Component.video_editor({
-                        path:s.folder.concat("/ecran.mov"),revision:m.revision,command:m.video_command,seconds:elapsed(n.time)
+                    viewport = Component.surface({color:Theme.display,radius:Tokens.radius.lg,padding:Tokens.space.one}, Component.marked_video_editor({
+                        markers:Str.join_with(s.markers,","),path:s.folder.concat("/ecran.mov"),revision:m.revision,command:m.video_command,seconds:elapsed(n.time)
                     }))
                     markers = m.moments.any(|v| v.time != "")
                     chapter = if markers Component.row(Tokens.space.one,[
@@ -309,7 +323,7 @@ session_view = |m| {
                         Component.fixed(62,timeline),
                     ]).append(Component.flex(1,if n.file == "" transcript else Component.row(Tokens.space.three,[Component.flex(1,shot),Component.flex(1,transcript)])))
                 }
-            tab_width = Shadcn.keycap_tabs_width(tab_options)
+            tab_width = Shadcn.tabs_width(tab_options)
             show_copy = m.section != "video"
             compact = show_copy and m.width-230-2*Tokens.layout.page < tab_width+154
             copy_action = chip(tr(m,"Copier le texte"),CopyText)
@@ -334,6 +348,6 @@ main! = |args| {
 	exe = Env.exe_path!() ?? Path.utf8("")
 	table = Path.read_utf8!((exe.parent() ?? exe).join("Interface.tsv")) ?? ""
 	initial : Model
-	initial = { home: Bool.False, resources: (exe.parent() ?? exe).to_str() ?? "", editing: Bool.False, more: Bool.False, moment: 0, moments: [], confirming: Bool.False, table, strings: I18n.strings(table,language), rtl: language == "ar", root, sessions: [], offset: 0, height: 660, width:1060, section:"speech",revision:0,video_command:"", selected: 0, document: "", saved: "", notice: "", request: Load }
+	initial = { initials:Env.var_str!("ROC_USER_INITIALS") ?? "",home: Bool.False, resources: (exe.parent() ?? exe).to_str() ?? "", editing: Bool.False, more: Bool.False, moment: 0, moments: [], confirming: Bool.False, table, strings: I18n.strings(table,language), rtl: language == "ar", root, sessions: [], offset: 0, height: 660, width:1060, section:"speech",revision:0,video_command:"", selected: 0, document: "", saved: "", notice: "", request: Load }
 	Component.run_with!(perform!(initial), view, update, args.contains("--inspect"), perform!)
 }
