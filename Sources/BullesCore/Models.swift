@@ -85,6 +85,7 @@ public struct VisualReview: Codable {
 }
 
 public struct Annotation: Codable {
+    public var speechStartMs: Int?
     public var visualReview: VisualReview?
     public var index: Int
     public var timeMs: Int
@@ -107,6 +108,7 @@ public struct Session: Codable {
     public var language: String?
     public var annotations: [Annotation]
     /// Speech that is not attached to any annotation.
+    public var restStartMs: Int?
     public var rest: String
     public var transcriptionError: String?
 
@@ -121,7 +123,7 @@ public struct Session: Codable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case startedAt, durationMs, language, annotations, rest, transcriptionError
+        case startedAt, durationMs, language, annotations, rest, restStartMs, transcriptionError
         /// Name of `rest` in the first sessions that were saved.
         case intro
     }
@@ -132,6 +134,7 @@ public struct Session: Codable {
         durationMs = try values.decode(Int.self, forKey: .durationMs)
         language = try values.decodeIfPresent(String.self, forKey: .language)
         annotations = try values.decodeIfPresent([Annotation].self, forKey: .annotations) ?? []
+        restStartMs = try values.decodeIfPresent(Int.self, forKey: .restStartMs)
         rest = try values.decodeIfPresent(String.self, forKey: .rest)
             ?? values.decodeIfPresent(String.self, forKey: .intro) ?? ""
         transcriptionError = try values.decodeIfPresent(String.self, forKey: .transcriptionError)
@@ -143,6 +146,7 @@ public struct Session: Codable {
         try values.encode(durationMs, forKey: .durationMs)
         try values.encodeIfPresent(language, forKey: .language)
         try values.encode(annotations, forKey: .annotations)
+        try values.encodeIfPresent(restStartMs, forKey: .restStartMs)
         try values.encode(rest, forKey: .rest)
         try values.encodeIfPresent(transcriptionError, forKey: .transcriptionError)
     }

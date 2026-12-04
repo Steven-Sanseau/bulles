@@ -11,6 +11,7 @@ app="$stage/volume/Bulles Studio.app"
 ditto "$root/build/Bulles Studio.app" "$app"
 res="$app/Contents/Resources"
 sign() { codesign --force --options runtime --timestamp --sign "$identity" "$@"; }
+sign --identifier app.bulles.sessionindex "$app/Contents/Helpers/SessionIndex"
 for engine in ink panel; do
     sign --identifier "app.bulles.$engine" "$res/$engine"
 done

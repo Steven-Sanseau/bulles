@@ -31,8 +31,10 @@ enum Pipeline {
     static func apply(_ words: [Word], language: String? = nil, to session: inout Session) {
         let pieces = Segmenter.split(words: words, clicksMs: session.annotations.map(\.timeMs))
         session.language = language
+        session.restStartMs = pieces.rest.first?.start
         session.rest = Segmenter.text(pieces.rest)
         for (i, words) in pieces.bubbles.enumerated() {
+            session.annotations[i].speechStartMs = words.first?.start
             session.annotations[i].text = Segmenter.text(words)
         }
     }

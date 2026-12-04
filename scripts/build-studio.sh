@@ -7,6 +7,8 @@ ROC_UI_MATERIAL=sidebar "$kit/build-app" "$root/Studio/Main.roc" "$studio" app.b
 "$root/scripts/build-app.sh"
 # Replace the generic window host with the recorder linked against RocDesktop.
 rm -rf "$studio/Contents/Resources/Bulles.app"
+mkdir -p "$studio/Contents/Helpers"
+cp "$(cd "$root" && swift build -c release --show-bin-path)/SessionIndex" "$studio/Contents/Helpers/"
 cp "$root/build/Bulles.app/Contents/MacOS/Bulles" "$studio/Contents/MacOS/Window"
 ditto "$root/build/Bulles.app/Contents/Resources" "$studio/Contents/Resources"
 for key in CFBundleVersion CFBundleShortVersionString LSMinimumSystemVersion; do
