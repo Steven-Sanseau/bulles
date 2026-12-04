@@ -130,7 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                   self.confirmation = nil
                   if action == "start" { self.startVideoSpec() }
               }) else { return }
-        let window = NSWindow(contentRect: CGRect(x: 0,y: 0,width: 620,height: 234), styleMask: [.titled,.closable], backing: .buffered, defer: false)
+        let window = BullesWindow(contentRect: CGRect(x: 0,y: 0,width: 620,height: 234), styleMask: [.titled,.closable], backing: .buffered, defer: false)
         window.title = "Bulles"
         window.isReleasedWhenClosed = false
         window.contentView = view

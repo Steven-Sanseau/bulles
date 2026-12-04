@@ -2,6 +2,7 @@ app [main!] { pf: platform "https://github.com/roc-lang/basic-cli/releases/downl
 import pf.Stderr
 import pf.Path
 import pf.Env
+import Tokens
 import Component
 import Kit
 import Shadcn
@@ -27,14 +28,14 @@ choices = |key| match key {
     _ => []
 }
 copy = |s,size,color| Shadcn.typography({text:s,size,color})
-page_title = |s| Shadcn.weighted_text({ value: s, size: 24, color: Theme.text, weight: 500, tracking: -0.022 })
+page_title = |s| Shadcn.weighted_text({ value: s, size: Tokens.font.heading, color: Theme.text, weight: 500, tracking: -0.022 })
 aligned = |s,size,color,center| {
     text = copy(s,size,color)
-    Component.column(0,[Component.flex(1,Kit.space),Component.fixed(size*1.45,if center Component.center(Ui.measure(s,size)+2,text) else text),Component.flex(1,Kit.space)])
+    Component.column(Tokens.space.none,[Component.flex(1,Kit.space),Component.fixed(size*1.45,if center Component.center(Ui.measure(s,size)+2,text) else text),Component.flex(1,Kit.space)])
 }
-shell = |edge,fill,radius,padding,child| Component.surface({color:edge,radius,padding:1},Component.surface({color:fill,radius:radius-1,padding},child))
+shell = |edge,fill,radius,padding,child| Component.surface({color:edge,radius,padding:Tokens.space.hairline},Component.surface({color:fill,radius:radius-1,padding},child))
 cap = |s,msg| Shadcn.keycap({label:s,state:Command,on_press:msg})
-setting = |m,label,control| Component.row(12,[Component.fixed(164,aligned(tr(m,label),14,Theme.text,Bool.False)),Component.flex(1,control)])
+setting = |m,label,control| Component.row(Tokens.space.three,[Component.fixed(194,aligned(tr(m,label),14,Theme.text,Bool.False)),Component.flex(1,control)])
 pref = |m,label,index,key| {
     options = choices(key)
     current = at(m,index)
@@ -45,28 +46,28 @@ pref = |m,label,index,key| {
     title = match selected { Ok((_,name)) => tr(m,name)
         Err(_) => current }
     toggle = Pick(if m.picker == key "" else key)
-    trigger = Component.menu_anchor(Component.clickable(shell(Theme.edge,Theme.raised,7,7,Component.row(4,[
+    trigger = Component.menu_anchor(Component.clickable(shell(Theme.edge,Theme.raised,7,7,Component.row(Tokens.space.one,[
         Component.flex(1,aligned(title,13,Theme.text,Bool.False)),Component.fixed(16,aligned("⌄",14,Theme.muted,Bool.True))])),toggle))
     items = options.map(|pair| {
         (id,name) = pair
         chosen = matches(id,name)
-        cell = Component.surface({color:if chosen Theme.selection else Theme.raised,radius:5,padding:6},Component.row(4,[
+        cell = Component.surface({color:if chosen Theme.selection else Theme.raised,radius:Tokens.radius.sm,padding:Tokens.space.one_half},Component.row(Tokens.space.one,[
             Component.fixed(16,aligned(if chosen "✓" else "",13,Theme.brand,Bool.True)),Component.flex(1,aligned(tr(m,name),13,Theme.text,Bool.False))]))
         Component.fixed(32,Component.keyed(Component.clickable(cell,Send("select ".concat(key).concat(" ").concat(id))),id))
     })
-    menu = shell(Theme.edge,Theme.raised,9,4,Component.column(0,items))
+    menu = shell(Theme.edge,Theme.raised,9,4,Component.column(Tokens.space.none,items))
     selector = if m.picker == key Component.popup(trigger,menu,254,10+32*items.len().to_f32(),toggle) else trigger
-    setting(m,label,Component.row(6,[Component.flex(1,selector),Component.fixed(98,Kit.space)]))
+    setting(m,label,Component.row(Tokens.space.one_half,[Component.flex(1,selector),Component.fixed(98,Kit.space)]))
 }
-group = |title,rows| group_sized(title,rows.map(|row| (38.F32,row)))
+group = |title,rows| group_sized(title,rows.map(|row| (Tokens.control.field_height,row)))
 group_sized : Str, List((F32,Component(Action))) -> (View.Track,Component(Action))
 group_sized = |title,rows| {
     tracks = [Component.fixed(24,copy(title,17,Theme.text))]
-    rule = Component.surface({color:Theme.line,radius:0,padding:0},Kit.space)
+    rule = Component.surface({color:Theme.line,radius:Tokens.radius.none,padding:Tokens.space.none},Kit.space)
     fields = rows.fold(tracks,|acc,pair| { (height,row) = pair
         acc.append(Component.fixed(1,rule)).append(Component.fixed(height,row)) })
-    Component.fixed(30+24+rows.fold(0.F32,|h,pair| { (height,_) = pair
-        h+height+11 }),shell(Theme.edge,Theme.surface,12,12,Component.column(5,fields)))
+    Component.fixed(2*Tokens.layout.card+24+rows.fold(0.F32,|h,pair| { (height,_) = pair
+        h+height+2*Tokens.space.one+Tokens.space.hairline }),shell(Theme.edge,Theme.surface,Tokens.radius.lg,Tokens.layout.card,Component.column(Tokens.space.one,fields)))
 }
 hud : Model -> Component(Action)
 hud = |m| {
@@ -78,38 +79,38 @@ hud = |m| {
         stop = cap(tr(m,"Arrêter"),Send("stop"))
         hide = cap(tr(m,"Masquer"),Send("hide"))
         sessions = cap(tr(m,"Sessions"),Send("sessions"))
-        controls = if running Component.row(6,[
+        controls = if running Component.row(Tokens.space.one_half,[
             Component.fixed(108,details),Component.flex(1,pen),
             Component.fixed(82,stop),Component.fixed(74,hide),
         ]) else {
             actions = if at(m,1) == "permission" [cap(tr(m,"Réglages…"),Send("permission")),sessions,hide] else if at(m,1) == "done" [details,sessions,hide] else [details,hide]
-            Component.row(6,actions.map(|action| Component.flex(1,action)))
+            Component.row(Tokens.space.one_half,actions.map(|action| Component.flex(1,action)))
         }
         levels = at(m, 8).split_on(",").map(|v| {
             height = F32.max(2, F32.min(15, F32.from_str(v) ?? 2))
-            Component.flex(1, Component.column(0, [
+            Component.flex(1, Component.column(Tokens.space.none, [
                 Component.fixed((16-height)/2, Kit.space),
-                Component.fixed(height, Component.surface({ color: if running Theme.ring else Theme.muted, radius: 2, padding: 0 }, Kit.space)),
+                Component.fixed(height, Component.surface({ color: if running Theme.ring else Theme.muted, radius: 2, padding: Tokens.space.none }, Kit.space)),
             ]))
         })
-        header = Component.row(8, [Component.fixed(if at(m,2).to_utf8().len() > 5 96 else 72, Readout.timer(at(m, 2))),
-            Component.flex(1, aligned(tr(m,at(m,3)),13,Theme.text,Bool.False)), Component.fixed(68, Component.row(2, levels))])
+        header = Component.row(Tokens.space.two, [Component.fixed(if at(m,2).to_utf8().len() > 5 96 else 72, Readout.timer(at(m, 2))),
+            Component.flex(1, aligned(tr(m,at(m,3)),13,Theme.text,Bool.False)), Component.fixed(68, Component.row(Tokens.space.half, levels))])
         speech = if at(m,4).trim() == "" [] else Ui.lines(at(m, 4), 385, 14)
         count = if expanded 4 else 2
         visible = speech.drop_first(speech.len().minus_saturated(count)).map(|s| Component.fixed(19,copy(s,14,Theme.text)))
         preview_count = U64.min(3,U64.from_str(at(m,9)) ?? 0)
         photos = m.fields.drop_first(10).take_first(preview_count)
-        thumbnails = if photos.is_empty() [] else [Component.fixed(52,Component.row(6,photos.map(|path| Component.fixed(86,Component.plain(View.picture(path)))).append(Component.flex(1,Kit.space))))]
+        thumbnails = if photos.is_empty() [] else [Component.fixed(52,Component.row(Tokens.space.one_half,photos.map(|path| Component.fixed(86,Component.plain(View.picture(path)))).append(Component.flex(1,Kit.space))))]
         more = if expanded m.fields.drop_first(10+preview_count).map(|s| Component.fixed(32,copy(s,12,Theme.muted))) else []
-        line = Component.surface({color:Theme.line,radius:0,padding:0},Kit.space)
-        body_view = shell(Theme.hud_edge,if running Theme.hud_live else Theme.hud_idle,16,9,Component.column(4,
+        line = Component.surface({color:Theme.line,radius:Tokens.radius.none,padding:Tokens.space.none},Kit.space)
+        body_view = shell(Theme.hud_edge,if running Theme.hud_live else Theme.hud_idle,Tokens.radius.xl,Tokens.space.two,Component.column(Tokens.space.one,
             [Component.fixed(24,header),Component.fixed(38,Component.toolbar(controls)),Component.fixed(1,line)].concat(visible).concat(thumbnails).concat(more)))
         body_view
 }
 view : Model -> Component(Action)
 view = |m| {
     body = if at(m, 0) == "confirm" {
-        Component.surface({ color: Theme.background, radius: 0, padding: 22 }, Component.vertical({ gap: 14, children: [
+        Component.surface({ color: Theme.background, radius: Tokens.radius.none, padding: Tokens.layout.dialog }, Component.vertical({ gap: Tokens.space.four, children: [
             page_title(tr(m, "Enregistrer une spécification vidéo ?")),
         ].concat(Ui.lines(tr(m, "Bulles enregistre l’écran sous le pointeur et le micro. Pendant la capture, cliquez sur Stylo pour dessiner. Double-cliquez et maintenez le second clic pour sélectionner un composant. Relâchez pour capturer."), 550, 14).map(Shadcn.label)).append(
             Shadcn.button_group([cap(tr(m, "Annuler"), Send("cancel")), Shadcn.keycap({label:tr(m, "Démarrer l'enregistrement"),state:Accent,on_press:Send("start")})])
@@ -117,29 +118,29 @@ view = |m| {
         }))
     } else if at(m, 0) == "settings" {
         names = ["Transcription","Autorisations","Raccourcis","Capture"]
-        strip = Component.row(4,[0.U64,3,1,2].map(|i| Component.flex(1,Component.keyed(Shadcn.keycap({label:tr(m,names.get(i) ?? ""),state:Selection(i == m.page),on_press:Page(i)}),i.to_str()))))
+        strip = Component.row(Tokens.space.one,[0.U64,3,1,2].map(|i| Component.flex(1,Component.keyed(Shadcn.keycap({label:tr(m,names.get(i) ?? ""),state:Selection(i == m.page),on_press:Page(i)}),i.to_str()))))
         tabs = { ..strip,node:View.radio_group(strip.node) }
         groups = if m.page == 1 {
             rows = [("Accessibilité",13.U64,"accessibility"),("Enregistrement de l'écran",14,"screen"),("Microphone",15,"mic")].map(|p| {
                 (label,index,cmd) = p
                 setting(m,label,cap(at(m,index),Send(cmd)))
             })
-            [group(tr(m,"Autorisations macOS"),rows),Component.fixed(34,Component.row(0,[Component.flex(1,Kit.space),Component.fixed(180,cap(tr(m,"Relancer Bulles"),Send("relaunch")))]))]
+            [group(tr(m,"Autorisations macOS"),rows),Component.fixed(34,Component.row(Tokens.space.none,[Component.flex(1,Kit.space),Component.fixed(180,cap(tr(m,"Relancer Bulles"),Send("relaunch")))]))]
         } else if m.page == 2 {
             var $rows = []
             var $j = 0.U64
             for key in ["record","annotate","panel","paste","purgeMedia"] {
-                $rows = $rows.append(setting(m,at(m,16+$j*2),Component.row(6,[
+                $rows = $rows.append(setting(m,at(m,16+$j*2),Component.row(Tokens.space.one_half,[
                     Component.flex(1,cap(at(m,17+$j*2),Send("shortcut ".concat(key)))),
                     Component.fixed(98,cap(tr(m,"Par défaut"),Send("reset ".concat(key))))])))
                 $j = $j+1
             }
             [group(tr(m,"Raccourcis"),$rows)]
         } else if m.page == 3 [
-            group(tr(m,"Capture"),[pref(m,"Zoom de la capture",5,"zoom"),Component.row(8,[Component.flex(1,aligned(tr(m,"Avec ⌘V, coller les images juste après le texte"),13,Theme.text,Bool.False)),Component.fixed(40,Shadcn.switch_control({label:"",checked:at(m,8) == "●",on_toggle:Send("paste-images")}))])]),
+            group(tr(m,"Capture"),[pref(m,"Zoom de la capture",5,"zoom"),Component.row(Tokens.space.two,[Component.flex(1,aligned(tr(m,"Avec ⌘V, coller les images juste après le texte"),13,Theme.text,Bool.False)),Component.fixed(40,Shadcn.switch_control({label:"",checked:at(m,8) == "●",on_toggle:Send("paste-images")}))])]),
             group(tr(m,"Conservation des médias"),[pref(m,"Audio des enregistrements",6,"audio"),pref(m,"Captures d’écran",7,"images")]),
         ] else {
-            editor = |label,field,action| setting(m,label,Component.row(6,[Component.flex(1,field),Component.fixed(98,if (action == EditKey and at(m,26) == "protected") or (action == SaveModel and m.draft == at(m,2)) or (action == SaveSecret and m.secret.trim() == "") Kit.space else cap(tr(m,if action == EditKey "Modifier" else "Enregistrer"),action))]))
+            editor = |label,field,action| setting(m,label,Component.row(Tokens.space.one_half,[Component.flex(1,field),Component.fixed(98,if (action == EditKey and at(m,26) == "protected") or (action == SaveModel and m.draft == at(m,2)) or (action == SaveSecret and m.secret.trim() == "") Kit.space else cap(tr(m,if action == EditKey "Modifier" else "Enregistrer"),action))]))
             concealed = at(m,26) == "protected"
             showing_key = !concealed and at(m,27) != "" and !m.editing_key
             length = U64.from_str(at(m,28)) ?? at(m,27).to_utf8().len()
@@ -150,11 +151,11 @@ view = |m| {
             while $remaining > 0 {
                 chars = U64.min(32,$remaining)
                 width = chars.to_f32()*6.6
-                $mask_lines = $mask_lines.append(Component.fixed(16,Component.row(0,[Component.fixed(width,Component.plain(View.picture(m.mask_path))),Component.flex(1,Kit.space)])))
+                $mask_lines = $mask_lines.append(Component.fixed(16,Component.row(Tokens.space.none,[Component.fixed(width,Component.plain(View.picture(m.mask_path))),Component.flex(1,Kit.space)])))
                 $remaining = $remaining-chars
             }
-            obscured = Component.column(0,$mask_lines)
-            key_value = Component.surface({color:0x00000000,radius:0,padding:6},if concealed obscured else copy(at(m,27),13,Theme.text))
+            obscured = Component.column(Tokens.space.none,$mask_lines)
+            key_value = Component.surface({color:0x00000000,radius:Tokens.radius.none,padding:Tokens.space.one_half},if concealed obscured else copy(at(m,27),13,Theme.text))
             [group_sized(tr(m,"Service de transcription"),[
                 (38,pref(m,"Fournisseur",1,"provider")),
                 (38,editor("Modèle",Shadcn.input({value:m.draft,placeholder:at(m,2),on_change:|v| Draft(v)}),SaveModel)),
@@ -162,8 +163,10 @@ view = |m| {
                 else editor("Clé API",Shadcn.password_input({value:m.secret,placeholder:tr(m,"Clé API"),on_change:|v| Secret(v)}),SaveSecret))]),
              group(tr(m,"Langues"),[pref(m,"Langue parlée",3,"speech"),pref(m,"Langue de l’interface",4,"language")])]
         }
-        Component.surface({color:Theme.background,radius:0,padding:22},Component.column(12,
-            [Component.fixed(40,page_title(tr(m,"Réglages de Bulles"))),Component.fixed(44,tabs)].concat(groups).append(Component.fixed(36,Kit.caption(at(m,11))))))
+        header = Component.row(Tokens.space.none,[Component.fixed(84,Kit.space),Component.flex(1,Component.column(Tokens.space.none,[Component.flex(1,Kit.space),Component.fixed(30,page_title(tr(m,"Réglages de Bulles"))),Component.flex(1,Kit.space)]))])
+        content = Component.surface({color:Theme.background,radius:Tokens.radius.none,padding:Tokens.layout.dialog},Component.column(Tokens.space.three,
+            [Component.fixed(44,tabs)].concat(groups).append(Component.fixed(36,Kit.caption(at(m,11))))))
+        Component.surface({color:Theme.background,radius:Tokens.radius.none,padding:Tokens.space.none},Component.column(Tokens.space.none,[Component.fixed(42,header),Component.flex(1,content)]))
     } else {
         body_view = hud(m)
         expanded = at(m,7) == "on"

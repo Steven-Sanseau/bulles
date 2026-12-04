@@ -1,3 +1,4 @@
+import Tokens
 import Component
 import Kit
 import Theme
@@ -36,7 +37,7 @@ Readout := [].{
 		)
 		width = F32.max(0, Str.join_with(glyphs.map(|g| g.first() ?? ""), "0").to_utf8().len().to_f32() * (dot + gap) - gap)
 		grid = Component.center(width, Component.column(0, [Component.flex(1, Kit.space), Component.fixed(7 * dot + 6 * gap, Component.column(gap, rows)), Component.flex(1, Kit.space)]))
-		if clock_face { ..grid, node: View.clock_surface(Theme.display, 9, grid.node) }
-		else Component.surface({ color: Theme.display, radius: 9, padding: 0 }, grid)
+		if clock_face { ..grid, node: View.clock_surface(Theme.display, Tokens.radius.md, grid.node) }
+		else Component.surface({ color: Theme.display, radius: Tokens.radius.md, padding: Tokens.space.none }, grid)
 	}
 }

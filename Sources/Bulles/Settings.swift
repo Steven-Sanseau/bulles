@@ -247,6 +247,38 @@ final class SettingsModel: ObservableObject {
 
 // MARK: Window
 
+final class BullesWindow: NSWindow {
+    override init(contentRect: NSRect, styleMask style: NSWindow.StyleMask, backing: NSWindow.BackingStoreType, defer flag: Bool) {
+        super.init(contentRect: contentRect, styleMask: style.union([.fullSizeContentView, .miniaturizable]), backing: backing, defer: flag)
+        titleVisibility = .hidden
+        titlebarAppearsTransparent = true
+        titlebarSeparatorStyle = .none
+    }
+
+    // The accessory recorder has no foreground application menu.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else {
+            return super.performKeyEquivalent(with: event)
+        }
+        switch event.charactersIgnoringModifiers {
+        case "w": performClose(nil)
+        case "m": performMiniaturize(nil)
+        case "h": NSApp.hide(nil)
+        case "q":
+            let studio = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            NSRunningApplication.runningApplications(withBundleIdentifier: "app.bulles.Studio")
+                .first { $0.bundleURL?.standardizedFileURL.path == studio.standardizedFileURL.path }?.terminate()
+            NSApp.terminate(nil)
+        default: return super.performKeyEquivalent(with: event)
+        }
+        return true
+    }
+}
+
+private final class SettingsDragRegion: NSView {
+    override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+}
+
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     let model = SettingsModel()
     private var window: NSWindow?
@@ -274,11 +306,20 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         guard let resources = Bundle.main.resourceURL,
               let surface = try? RocSurface(resources: resources, engineName: "panel", onAction: { [weak self] in self?.handle($0) }) else { return }
         window.contentView = surface
+        let dragRegion = SettingsDragRegion()
+        dragRegion.translatesAutoresizingMaskIntoConstraints = false
+        surface.addSubview(dragRegion)
+        NSLayoutConstraint.activate([
+            dragRegion.topAnchor.constraint(equalTo: surface.topAnchor),
+            dragRegion.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 80),
+            dragRegion.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
+            dragRegion.heightAnchor.constraint(equalToConstant: 42),
+        ])
     }
     private let prefs = UserDefaults.standard
     func show() {
         if window == nil {
-            let w = NSWindow(contentRect: CGRect(x: 0,y: 0,width: 690,height: 720), styleMask: [.titled,.closable,.resizable], backing: .buffered, defer: false)
+            let w = BullesWindow(contentRect: CGRect(x: 0,y: 0,width: 690,height: 720), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
             w.contentMinSize = CGSize(width: 620,height: 610)
             w.title = InterfaceLanguage.text("Réglages de Bulles")
 
