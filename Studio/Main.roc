@@ -1,4 +1,5 @@
 app [main!] { pf: platform "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst" }
+import pf.Stderr
 import pf.Env
 import pf.Path
 import pf.Cmd
@@ -14,9 +15,9 @@ import Readout
 import I18n
 
 Session : { folder : Str, title : Str, order : U64, video : Bool, markers : List(Str) }
-Action : [Language(Str), Dismiss, Home, Library, Cue(U64), SpeechScroll(U64), Moment(U64), More, Sync(Str), Select(U64), Scroll(F32), Height(F32), Width(F32), VideoAction(Str), Record, Settings, Reveal, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
+Action : [Language(Str), Dismiss, Cue(U64), SpeechScroll(U64), Moment(U64), More, Sync(Str), Select(U64), Scroll(F32), Height(F32), Width(F32), VideoAction(Str), Record, Settings, Reveal, CopyText, CopyImages, Trash, CancelTrash, ConfirmTrash]
 MomentData : { speech : Str, file : Str, time : Str, id : Str, ms : Str }
-Model : { table : Str, home : Bool, resources : Str, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, width : F32, speech_offset : U64, revision : U64, video_command : Str, selected : U64, notice : Str, request : [Idle, Load, Check, Added(List(Str)), Read, Launch, Preferences, Folder, Copy(Str)] }
+Model : { table : Str, resources : Str, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, width : F32, speech_offset : U64, revision : U64, video_command : Str, selected : U64, notice : Str, request : [Idle, Load, Check, Added(List(Str)), Read, Launch, Preferences, Folder, Copy(Str)] }
 
 tr = |m, key| m.strings.get(key) ?? key
 
@@ -25,14 +26,12 @@ update = |m, action| match action {
 
     Language(code) => { ..m, strings:I18n.strings(m.table,code),rtl:code == "ar",notice:"" }
     Dismiss => { ..m, more: Bool.False, confirming: Bool.False }
-    Home => { ..m, home: Bool.True }
-    Library => { ..m, home: Bool.False }
     More => { ..m, more: !m.more, confirming: Bool.False }
     Cue(i) => if i < m.moments.len() and i != m.moment { ..m, moment:i,speech_offset:0 } else m
     SpeechScroll(offset) => { ..m, speech_offset:offset }
     Moment(i) => { ..m, moment:i,speech_offset:0,revision:m.revision+1,video_command:"seek" }
 	Sync(names) => { ..m, request: if names.is_empty() Check else Added(names.split_on(",")) }
-	Select(n) => { ..m, selected: n, home: Bool.False, confirming: Bool.False, request: Read }
+	Select(n) => { ..m, selected: n, confirming: Bool.False, request: Read }
     Scroll(offset) => { ..m, offset }
     Width(width) => { ..m,width }
     Height(height) => { ..m, height }
@@ -153,13 +152,17 @@ perform! = |model| {
             next = { ..m,sessions:sorted,selected,offset,confirming:Bool.False,notice:"" }
             if model.request != Load and m.sessions.get(m.selected).is_ok() and sorted.get(selected).map_ok(|entry| entry.folder) == m.sessions.get(m.selected).map_ok(|entry| entry.folder) { next } else { load_doc!(next) }
 		}
-		Launch | Preferences => {
+		Launch => {
+            Stderr.line!("action:record") ?? {}
+            { ..m, notice:"" }
+        }
+        Preferences => {
 			exe = Env.exe_path!() ?? Path.utf8("")
 			recorder = (exe.parent() ?? exe).join("../..").to_str() ?? ""
-			route = if (model.request == Preferences) "bulles://settings" else "bulles://video-spec"
+			route = "bulles://settings"
 			result = Cmd.new("/usr/bin/open").args(["-a", OsStr.utf8(recorder), OsStr.utf8(route)]).run!()
 			ok = match result { Ok(output) => output.require_success().is_ok(), Err(_) => Bool.False }
-			{ ..m, notice: if (ok and model.request == Preferences) "" else if (ok) tr(m, "Confirmez la capture dans Bulles, puis cliquez sur Stylo dans le panneau flottant.") else tr(m, "Impossible d’ouvrir l’enregistreur.") }
+			{ ..m, notice: if ok "" else tr(m, "Impossible d’ouvrir l’enregistreur.") }
 		}
         Copy(kind) => match m.sessions.get(m.selected) {
             Ok(s) => {
@@ -191,22 +194,6 @@ text = |s, size, color| Shadcn.typography({ text: s, size, color })
 page_title = |s| Shadcn.weighted_text({ value: s, size: Tokens.font.heading, color: Theme.text, weight: 500, tracking: -0.022 })
 space = |h| Component.fixed(h, Kit.space)
 picture = |path| Component.plain(View.picture(path))
-landing = |m| {
-    recent = match m.sessions.first() {
-        Ok(session) => Component.clickable(plate(Component.row(Tokens.space.four,[
-            Component.fixed(173,Readout.clock(session_clock(session.title))),
-            Component.flex(1,Component.column(Tokens.space.one,[Component.fixed(20,text(tr(m,"Dernière session"),13,muted)),Component.fixed(28,text(session.title.split_on("_").first() ?? session.title,22,ink))])),
-            Component.fixed(30,aligned("›",24,ink,Bool.True)),
-        ])),Select(0))
-        Err(_) => Kit.space
-    }
-    top = Component.row(Tokens.space.two,[Component.fixed(36,picture(m.resources.concat("/AppIcon.icns"))),Component.flex(1,aligned("Bulles Studio",22,ink,Bool.False)),Component.fixed(88,chip(tr(m,"Sessions"),Library)),Component.fixed(32,settings_button(m))])
-    console = plate(Component.column(Tokens.space.four,[Component.fixed(28,text(tr(m,"Écran, micro et stylo"),17,muted)),Component.flex(1,Component.column(Tokens.space.none,[Component.flex(1,Kit.space),Component.fixed(30,page_title(tr(m,"Capture commentée"))),Component.flex(1,Kit.space)])),Component.fixed(42,Component.row(Tokens.space.two,[Component.fixed(210,record_button(tr(m,"Démarrer l'enregistrement"))),Component.flex(1,Kit.space)]))]))
-    Component.surface({color:paper,radius:Tokens.radius.none,padding:Tokens.layout.page},Component.column(Tokens.space.four,[
-        Component.fixed(46,top),Component.fixed(1,Kit.separator),Component.flex(1,Kit.space),
-        Component.fixed(184,console),Component.fixed(94,recent),Component.flex(1,Kit.space),Component.fixed(22,text(m.notice,13,muted))
-    ]))
-}
 ink : U32
 ink = Theme.text
 muted : U32
@@ -237,8 +224,7 @@ side_link = |s,bg,fg,msg| Component.clickable(Component.surface({ color: bg, rad
 view : Model -> Component(Action)
 view = |m| Component.listen(Component.listen(Component.listen(Component.listen(Component.themed(session_view(m)),"width",|s| Width(F32.from_str(s) ?? m.width)),"height",|s| Height(F32.from_str(s) ?? m.height)),"settings",|_| Settings),"language",|code| Language(code))
 session_view = |m| {
-    if m.home { return Component.listen(landing(m), "refresh", |names| Sync(names)) }
-    rail_chrome = 34 + 31 + 4 + 36 + 20 + 20 + 1 + 32 + 8 * Tokens.space.one_half + 2 * Tokens.layout.sidebar
+    rail_chrome = 34 + 4 + 36 + 20 + 20 + 1 + 32 + 7 * Tokens.space.one_half + 2 * Tokens.layout.sidebar
     history = Shadcn.virtual_list({ count: m.sessions.len(), height: F32.max(0,m.height-rail_chrome), row_height: Tokens.activity.row_height, offset: m.offset, on_scroll: |v| Scroll(v),
         row_at: |index,height| {
             session = m.sessions.get(index) ?? { title: "", folder: "", video: Bool.False, order: 0,markers:[] }
@@ -249,7 +235,7 @@ session_view = |m| {
     })
     rail = Component.surface({ color: Theme.side, radius: Tokens.radius.none, padding: Tokens.space.five }, Component.column(Tokens.space.one_half, [
         Component.fixed(34, Component.row(Tokens.space.two, [Component.fixed(52,Kit.space),Component.fixed(34, picture(m.resources.concat("/AppIcon.icns"))), Component.flex(1, text("Bulles", 24, ink))])),
-        Component.fixed(31, side_link(tr(m,"Studio"),0x00000000,muted,Home)), space(4), Component.fixed(36, record_button(tr(m, "Nouvelle capture"))),
+        space(4), Component.fixed(36, record_button(tr(m, "Nouvelle capture"))),
         space(20), Component.fixed(20, Shadcn.activity_header({title:tr(m,"Sessions"),detail:tr(m,"Annotations")})),
     ].append(Component.flex(1,history)).concat([ Component.fixed(1, Shadcn.separator),
         Component.fixed(32, Component.row(Tokens.space.none, if m.rtl [Component.fixed(32,settings_button(m)),Component.flex(1,Kit.space)] else [Component.flex(1,Kit.space),Component.fixed(32,settings_button(m))]))])))
@@ -272,9 +258,9 @@ session_view = |m| {
                 $index = $index + 1
             }
             markers = Str.join_with(s.markers,",").concat("|").concat(Str.join_with($cues,","))
-            player = Component.surface({color:Theme.display,radius:Tokens.radius.lg,padding:Tokens.space.one},Component.marked_video_editor({
+            player = Component.marked_video_editor({
                 markers,path:s.folder.concat("/ecran.mov"),revision:m.revision,command:if n.ms == "" and m.video_command == "seek" "" else m.video_command,seconds:(F64.from_str(n.ms) ?? 0)/1000
-            }))
+            })
             nav = if m.moments.len() <= 1 [] else [
                 Component.fixed(32,chip("‹",Moment(m.moment.minus_saturated(1)))),
                 Component.fixed(50,aligned((m.moment+1).to_str().concat(" / ").concat(m.moments.len().to_str()),13,muted,Bool.False)),
@@ -310,6 +296,6 @@ main! = |args| {
 	exe = Env.exe_path!() ?? Path.utf8("")
 	table = Path.read_utf8!((exe.parent() ?? exe).join("Interface.tsv")) ?? ""
 	initial : Model
-	initial = { home: Bool.False, resources: (exe.parent() ?? exe).to_str() ?? "", more: Bool.False, moment: 0, moments: [], confirming: Bool.False, table, strings: I18n.strings(table,language), rtl: language == "ar", root, sessions: [], offset: 0, height: 660, width:1060, speech_offset:0,revision:0,video_command:"", selected: 0, notice: "", request: Load }
+	initial = { resources: (exe.parent() ?? exe).to_str() ?? "", more: Bool.False, moment: 0, moments: [], confirming: Bool.False, table, strings: I18n.strings(table,language), rtl: language == "ar", root, sessions: [], offset: 0, height: 660, width:1060, speech_offset:0,revision:0,video_command:"", selected: 0, notice: "", request: Load }
 	Component.run_with!(perform!(initial), view, update, args.contains("--inspect"), perform!)
 }

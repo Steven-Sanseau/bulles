@@ -142,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     }
 
-    @objc private func startVideoSpec() {
+    @objc func startVideoSpec() {
         guard !capture.isRecording, !starting else { return }
         videoSpec = true
         startRecording { [weak self] started in if !started { self?.videoSpec = false } }

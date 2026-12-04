@@ -633,7 +633,9 @@ let application = NSApplication.shared
 let delegate = AppDelegate()
 application.delegate = delegate
 if isStudio {
-    try RocDesktop.run()
+    try RocDesktop.run { action in
+        if action == "record" { delegate.startVideoSpec() }
+    }
 } else {
     application.setActivationPolicy(.accessory)
     application.run()
