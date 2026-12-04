@@ -1,0 +1,44 @@
+# Bulles Studio
+
+Bulles Studio permet de commenter un écran à voix haute et d’entourer ce dont on parle. À la relecture, chaque note apparaît avec sa capture et son passage de transcription. La parole enregistrée sans annotation apparaît comme **Texte libre**.
+
+## Installer sur Mac
+
+[Télécharger Bulles Studio pour Mac Apple Silicon](https://github.com/Steven-Sanseau/bulles/releases/latest) · macOS 26 ou ultérieur
+
+Ouvrez le DMG, glissez **Bulles Studio** dans **Applications**, puis lancez l’app. La version 0.1.0 est signée et notarisée par Apple. Le Mac est actuellement la seule plateforme prise en charge.
+
+## Enregistrer une première session
+
+1. Dans **Réglages → Transcription**, choisissez un fournisseur de transcription et renseignez votre propre clé API. Bulles prend notamment en charge AssemblyAI.
+2. Dans **Réglages → Autorisations**, activez le microphone et l’enregistrement de l’écran. L’accessibilité permet notamment d’identifier l’élément annoté et de coller les captures à la suite du texte.
+3. Cliquez sur **Nouvelle capture**, commentez votre écran et utilisez **Stylo** pour entourer un élément. Le compteur indique la durée de la capture en cours.
+4. Cliquez sur **Arrêter**. Dans la session, utilisez **Espace** pour lire ou mettre en pause et **⌥ ← / ⌥ →** pour passer d’un passage à l’autre. Les repères sur la forme d’onde indiquent les annotations.
+5. **Copier la session** copie la transcription et ses captures. Pour partager une vidéo, utilisez **Découper la vidéo…** puis **Exporter la vidéo…**.
+
+## Données et transcription
+
+Les sessions sont enregistrées dans `~/Bulles/`. Chaque dossier contient les données de session, une transcription Markdown et les médias disponibles selon vos réglages de conservation. Le fournisseur de transcription choisi reçoit l’audio pour le convertir en texte. Les clés saisies dans les réglages sont conservées dans le Trousseau macOS.
+
+## Organisation du code
+
+| Répertoire | Rôle |
+| --- | --- |
+| `Studio/` | Interface en Roc, navigation, réglages et présentation des passages de transcription. |
+| `Sources/Bulles/` | Application macOS en Swift, capture de l’écran et du micro, stylo et presse-papiers. |
+| `Sources/BullesCore/` | Modèles de session, segmentation de la parole, fournisseurs de transcription et exports. |
+| `Sources/SessionIndex/` | Index des annotations et des horodatages utilisé par Studio. |
+| `Tests/` | Tests Swift du cœur métier et de l’intégration macOS. |
+
+### Compiler depuis les sources
+
+La compilation nécessite Xcode avec le SDK macOS 26, le compilateur Roc compatible avec `roc-ui/build-app` et l’accès au dépôt **roc-ui**, actuellement privé. Le paquet distribué sur GitHub fonctionne indépendamment de cette dépendance de développement.
+
+Le projet Swift attend le checkout de `roc-ui` dans `../roc/roc-ui` par rapport au dépôt Bulles. Avec les dépendances en place, exécutez depuis la racine de Bulles :
+
+```sh
+swift test
+./scripts/build-studio.sh
+```
+
+L’application est produite dans `build/Bulles Studio.app`.
