@@ -55,16 +55,16 @@ enum ShortcutAction: String, CaseIterable {
     private var defaultsKey: String { "shortcut." + rawValue }
 
     var shortcut: Shortcut {
-        guard let data = UserDefaults.standard.data(forKey: defaultsKey),
+        guard let data = UserDefaults.recorder.data(forKey: defaultsKey),
               let saved = try? JSONDecoder().decode(Shortcut.self, from: data) else { return fallback }
         return saved
     }
 
     func save(_ shortcut: Shortcut?) {
         if let shortcut, let data = try? JSONEncoder().encode(shortcut) {
-            UserDefaults.standard.set(data, forKey: defaultsKey)
+            UserDefaults.recorder.set(data, forKey: defaultsKey)
         } else {
-            UserDefaults.standard.removeObject(forKey: defaultsKey)
+            UserDefaults.recorder.removeObject(forKey: defaultsKey)
         }
     }
 }
@@ -188,8 +188,12 @@ final class SettingsModel: ObservableObject {
     func relaunch() {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", "sleep 0.7; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
-        try? process.run()
+        process.arguments = ["-c", #"while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open "$2""#,
+                             "bulles-relaunch", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath]
+        do { try process.run() } catch {
+            message = error.localizedDescription
+            return
+        }
         NSApp.terminate(nil)
     }
 
@@ -280,9 +284,6 @@ final class BullesWindow: NSWindow {
         case "m": performMiniaturize(nil)
         case "h": NSApp.hide(nil)
         case "q":
-            let studio = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            NSRunningApplication.runningApplications(withBundleIdentifier: "app.bulles.Studio")
-                .first { $0.bundleURL?.standardizedFileURL.path == studio.standardizedFileURL.path }?.terminate()
             NSApp.terminate(nil)
         default: return super.performKeyEquivalent(with: event)
         }
@@ -331,7 +332,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             dragRegion.heightAnchor.constraint(equalToConstant: 30),
         ])
     }
-    private let prefs = UserDefaults.standard
+    private let prefs = UserDefaults.recorder
     func show() {
         if window == nil {
             let w = BullesWindow(contentRect: CGRect(x: 0,y: 0,width: 690,height: 720), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
@@ -367,16 +368,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         fields += [model.accessibility, model.screen, model.microphone].map { $0 ? "Autorisé" : "Autoriser…" }
         for action in ShortcutAction.allCases { fields += [action.title, model.recordingAction == action ? t("Tape le raccourci…") : action.shortcut.display] }
         if loadedProvider != provider {
-            let value = KeyStore.key(for: provider) ?? ""
+            let value = KeyStore.key(for: provider, allowPrompt: false) ?? ""
             keyLength = value.utf8.count
             storedKey = protected ? "" : value
             loadedProvider = provider
         }
         fields += [protected ? "protected" : "", protected ? "" : storedKey, String(keyLength)]
-        let recorder = Bundle.main.bundleURL
-        let enclosingApp = recorder.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let studioRecorder = Bundle(url: enclosingApp)?.bundleIdentifier == "app.bulles.Studio"
-        fields += [recorder.lastPathComponent, (studioRecorder ? enclosingApp : recorder).lastPathComponent]
+        fields.append(Bundle.main.bundleURL.lastPathComponent)
         window?.title = t("Réglages de Bulles")
         guard fields != previous else { return }
         previous = fields
@@ -430,4 +428,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         }
         refresh()
     }
+}
+
+
+// The Studio recorder uses the original preferences domain across the bundle migration.
+extension UserDefaults {
+    static let recorder = UserDefaults(suiteName: "app.bulles.Bulles")!
 }

@@ -163,7 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func startRecording(_ completion: @escaping (Bool) -> Void) {
         guard !quitting, !starting, !capture.isRecording else { completion(false); return }
         // The Studio recorder also serves the global Record and Annotate shortcuts.
-        if Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent())?.bundleIdentifier == "app.bulles.Studio" {
+        if Bundle.main.bundleIdentifier == "app.bulles.Studio" {
             videoSpec = true
         }
         settings.protectCredentials(true)
@@ -253,7 +253,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.hud.feed.push(bands)
         }
 
-        let language = UserDefaults.standard.string(forKey: "language") ?? "auto"
+        let language = UserDefaults.recorder.string(forKey: "language") ?? "auto"
         let selection = SpeechSelection(language: language)
         recordingSpeech = selection
         guard let key = KeyStore.key(for: selection.provider) else {
@@ -510,7 +510,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshLive()
 
         let fileName = String(format: "%02d.png", index)
-        let storedZoom = UserDefaults.standard.double(forKey: "zoom")
+        let storedZoom = UserDefaults.recorder.double(forKey: "zoom")
         let zoom = CGFloat(storedZoom >= 1 ? storedZoom : 2)
         let queue = axQueue
         let task = Task { [weak self] in
@@ -611,7 +611,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         settings.model.refresh()
         add((settings.model.allGranted ? "" : "⚠︎ Autorisations manquantes — ") + InterfaceLanguage.text("Réglages…"), #selector(openSettingsWindow))
-        add(mark(KeyStore.key(for: SpeechSelection.provider) != nil) + InterfaceLanguage.text(" Clé ") + SpeechSelection.provider.name + "…", #selector(askForKey))
+        add(mark(KeyStore.key(for: SpeechSelection.provider, allowPrompt: false) != nil) + InterfaceLanguage.text(" Clé ") + SpeechSelection.provider.name + "…", #selector(askForKey))
         menu.addItem(.separator())
         add(ShortcutAction.purgeMedia.title + "    " + ShortcutAction.purgeMedia.shortcut.display, #selector(purgeMedia))
         add(InterfaceLanguage.text("Quitter Bulles"), #selector(quit))

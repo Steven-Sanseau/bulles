@@ -7,13 +7,13 @@ struct SpeechSelection {
     let language: String?
 
     static var provider: SpeechProvider {
-        UserDefaults.standard.string(forKey: "speechProvider").flatMap(SpeechProvider.init)
-            ?? (KeyStore.key(for: .assemblyai) == nil ? .openai : .assemblyai)
+        UserDefaults.recorder.string(forKey: "speechProvider").flatMap(SpeechProvider.init)
+            ?? (KeyStore.key(for: .assemblyai, allowPrompt: false) == nil ? .openai : .assemblyai)
     }
 
     init(language: String) {
         provider = Self.provider
-        model = UserDefaults.standard.string(forKey: "speechModel." + provider.rawValue) ?? provider.defaultModel
+        model = UserDefaults.recorder.string(forKey: "speechModel." + provider.rawValue) ?? provider.defaultModel
         self.language = language == "auto" ? nil : language
     }
 

@@ -117,7 +117,7 @@ view = |m| {
         groups = if m.page == 1 {
             rows = [("Accessibilité",13.U64,"accessibility"),("Enregistrement de l'écran",14,"screen"),("Microphone",15,"mic")].map(|p| {
                 (label,index,cmd) = p
-                owner = at(m,if cmd == "accessibility" 29 else 30)
+                owner = at(m,29)
                 status = tr(m,at(m,index))
                 setting(m,label,cap(if owner.is_empty() status else owner.concat(" · ").concat(status),Send(cmd)))
             })

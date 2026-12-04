@@ -10,26 +10,16 @@ mkdir "$stage/volume"
 app="$stage/volume/Bulles Studio.app"
 ditto "$root/build/Bulles Studio.app" "$app"
 res="$app/Contents/Resources"
-helper="$res/Bulles.app"
-for key in CFBundleVersion CFBundleShortVersionString LSMinimumSystemVersion; do
-    value=$(plutil -extract "$key" raw "$helper/Contents/Info.plist")
-    plutil -replace "$key" -string "$value" "$app/Contents/Info.plist"
-done
-
 sign() { codesign --force --options runtime --timestamp --sign "$identity" "$@"; }
 for engine in ink panel; do
-    sign --identifier "app.bulles.$engine" "$helper/Contents/Resources/$engine"
+    sign --identifier "app.bulles.$engine" "$res/$engine"
 done
-sign --entitlements "$root/Resources/Recording.entitlements" "$helper"
 sign --identifier app.bulles.studio.engine "$res/engine"
 sign --entitlements "$root/Resources/Recording.entitlements" "$app"
 codesign --verify --deep --strict "$app"
-for recorder_bundle in "$helper" "$app"; do
-    codesign --display --xml --entitlements "$stage/entitlements.plist" "$recorder_bundle"
-    [[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.audio-input' "$stage/entitlements.plist")" == true ]]
-    rm "$stage/entitlements.plist"
-done
-for engine in "$res/engine" "$helper/Contents/Resources/ink" "$helper/Contents/Resources/panel"; do
+codesign --display --xml --entitlements "$stage/entitlements.plist" "$app"
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.audio-input' "$stage/entitlements.plist")" == true ]]
+for engine in "$res/engine" "$res/ink" "$res/panel"; do
     codesign --verify --strict "$engine"
 done
 ln -s /Applications "$stage/volume/Applications"

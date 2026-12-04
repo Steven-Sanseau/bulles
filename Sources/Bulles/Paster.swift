@@ -89,7 +89,7 @@ enum Paster {
 /// key press after the clipboard has changed.
 final class PasteFollowUp {
     static var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: "pasteImagesToo") as? Bool ?? true
+        UserDefaults.recorder.object(forKey: "pasteImagesToo") as? Bool ?? true
     }
 
     /// In a terminal, pasted files become paths, and the text already gives the path of each image.

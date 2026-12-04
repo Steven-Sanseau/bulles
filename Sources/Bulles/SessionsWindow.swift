@@ -73,6 +73,11 @@ final class SessionsModel: ObservableObject {
 
 enum StudioWindow {
     static func show() {
+        if Bundle.main.bundleIdentifier == "app.bulles.Studio" {
+            NSApp.windows.first { $0.identifier?.rawValue == "RocStudioWindow" }?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
         let outer = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let sibling = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("Bulles Studio.app")
         guard let url = [outer, sibling].first(where: { Bundle(url: $0)?.bundleIdentifier == "app.bulles.Studio" })

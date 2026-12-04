@@ -6,7 +6,7 @@ enum SessionStore {
     static let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Bulles")
 
     static var audioRetention: AudioRetention {
-        UserDefaults.standard.string(forKey: "audioRetention").flatMap(AudioRetention.init(rawValue:)) ?? .fallback
+        UserDefaults.recorder.string(forKey: "audioRetention").flatMap(AudioRetention.init(rawValue:)) ?? .fallback
     }
 
     /// Deletes the audio of the recordings whose text exists and whose audio is older than the
@@ -43,7 +43,7 @@ enum SessionStore {
     }
 
     static var imageRetention: AudioRetention {
-        UserDefaults.standard.string(forKey: "imageRetention").flatMap(AudioRetention.init(rawValue:)) ?? .week
+        UserDefaults.recorder.string(forKey: "imageRetention").flatMap(AudioRetention.init(rawValue:)) ?? .week
     }
 
     private static func isSessionFolder(_ folder: URL) -> Bool {

@@ -15,7 +15,7 @@ enum Pipeline {
             return try await FileSpeechStream.transcribe(file: audio, client: selection.client(), language: selection.language)
         }
         guard let key = KeyStore.key(for: .assemblyai) else { throw MissingKey(provider: .assemblyai) }
-        let configuredBase = UserDefaults.standard.string(forKey: "assemblyBase").flatMap(URL.init(string:))
+        let configuredBase = UserDefaults.recorder.string(forKey: "assemblyBase").flatMap(URL.init(string:))
         let client = configuredBase.map { AssemblyAI(key: key, base: $0) } ?? AssemblyAI(key: key)
         guard language == "auto" else {
             return try await client.transcribe(file: audio, language: language)

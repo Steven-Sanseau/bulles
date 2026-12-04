@@ -6,10 +6,10 @@ import Security
 enum KeyStore {
     private static let account = "api-key"
 
-    static func key(for provider: SpeechProvider = .assemblyai) -> String? {
+    static func key(for provider: SpeechProvider = .assemblyai, allowPrompt: Bool = true) -> String? {
         if let key = clean(ProcessInfo.processInfo.environment[provider.environmentKey]) { return key }
-        if let key = readKeychain(provider.rawValue) { return key }
-        if provider == .assemblyai, let path = UserDefaults.standard.string(forKey: "assemblyKeyFile") {
+        if let key = readKeychain(provider.rawValue, allowPrompt: allowPrompt) { return key }
+        if provider == .assemblyai, let path = UserDefaults.recorder.string(forKey: "assemblyKeyFile") {
             return clean(try? String(contentsOfFile: path, encoding: .utf8))
         }
         return nil
@@ -40,14 +40,15 @@ enum KeyStore {
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 
-    private static func readKeychain(_ service: String) -> String? {
-        let query: [String: Any] = [
+    private static func readKeychain(_ service: String, allowPrompt: Bool = true) -> String? {
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "app.bulles." + service,
             kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
+        if !allowPrompt { query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail }
         var result: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
         return clean(String(data: data, encoding: .utf8))

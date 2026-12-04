@@ -101,7 +101,7 @@ perform! = |model| {
                 _ => (Path.list!(Path.utf8(m.root)) ?? []).map(|entry| (entry.filename() ?? entry).to_str() ?? "")
             }
             var $sessions = if incremental m.sessions.keep_if(|s| !names.contains(s.title)) else []
-            helper = Path.utf8(m.resources).join("Bulles.app/Contents/MacOS/Bulles").to_str() ?? ""
+            helper = Path.utf8(m.resources).join("../MacOS/Window").to_str() ?? ""
             args = ["--annotation-index",m.root].concat(if incremental names else [])
             index_result = Cmd.new(OsStr.utf8(helper)).args(args.map(OsStr.utf8)).run!()
             index_lines = match index_result { Ok(out) => out.stdout_utf8_lossy().split_on("\n"), Err(_) => [] }
@@ -142,7 +142,7 @@ perform! = |model| {
 		}
 		Launch | Preferences => {
 			exe = Env.exe_path!() ?? Path.utf8("")
-			recorder = (exe.parent() ?? exe).join("Bulles.app").to_str() ?? ""
+			recorder = (exe.parent() ?? exe).join("../..").to_str() ?? ""
 			route = if (model.request == Preferences) "bulles://settings" else "bulles://video-spec"
 			result = Cmd.new("/usr/bin/open").args(["-a", OsStr.utf8(recorder), OsStr.utf8(route)]).run!()
 			ok = match result { Ok(output) => output.require_success().is_ok(), Err(_) => Bool.False }
@@ -151,7 +151,7 @@ perform! = |model| {
         Copy(kind) => match m.sessions.get(m.selected) {
             Ok(s) => {
                 exe = Env.exe_path!() ?? Path.utf8("")
-                helper = (exe.parent() ?? exe).join("Bulles.app/Contents/MacOS/Bulles").to_str() ?? ""
+                helper = (exe.parent() ?? exe).join("../MacOS/Window").to_str() ?? ""
                 result = Cmd.new(OsStr.utf8(helper)).args(["--session-action", OsStr.utf8(kind), OsStr.utf8(s.folder)]).run!()
                 ok = match result { Ok(output) => output.require_success().is_ok(), Err(_) => Bool.False }
                 if ok and kind == "trash" {

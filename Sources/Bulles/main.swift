@@ -1,4 +1,5 @@
 import AppKit
+import RocMetal
 import ScreenCaptureKit
 import AVFoundation
 import BullesCore
@@ -24,6 +25,9 @@ func finish(_ code: Int32, _ message: String? = nil) -> Never {
     if let message { FileHandle.standardError.write((message + "\n").data(using: .utf8)!) }
     exit(code)
 }
+
+let isStudio = Bundle.main.bundleIdentifier == "app.bulles.Studio"
+if isStudio && arguments.first == "--snapshot" { try RocDesktop.run(); exit(0) }
 
 if let command = arguments.first, command.hasPrefix("--") {
     Task {
@@ -642,5 +646,9 @@ if let command = arguments.first, command.hasPrefix("--") {
 let application = NSApplication.shared
 let delegate = AppDelegate()
 application.delegate = delegate
-application.setActivationPolicy(.accessory)
-application.run()
+if isStudio {
+    try RocDesktop.run()
+} else {
+    application.setActivationPolicy(.accessory)
+    application.run()
+}

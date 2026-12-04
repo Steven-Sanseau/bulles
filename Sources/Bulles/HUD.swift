@@ -39,8 +39,8 @@ final class HUDModel: ObservableObject {
     @Published var revision = 0
     /// A small bar, or the full panel with the bubbles. Remembered from one recording to the next.
     var remembersExpansion = true
-    @Published var expanded = UserDefaults.standard.bool(forKey: "panelExpanded") {
-        didSet { if remembersExpansion { UserDefaults.standard.set(expanded, forKey: "panelExpanded") } }
+    @Published var expanded = UserDefaults.recorder.bool(forKey: "panelExpanded") {
+        didSet { if remembersExpansion { UserDefaults.recorder.set(expanded, forKey: "panelExpanded") } }
     }
 
     var onStop: () -> Void = {}
