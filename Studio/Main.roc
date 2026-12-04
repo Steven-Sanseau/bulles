@@ -237,7 +237,10 @@ session_view = |m| {
     })
     rail = Component.surface({ color: Theme.side, radius: Tokens.radius.none, padding: Tokens.layout.sidebar }, Component.column(rail_gap, [
         space(title_clearance),
-        Component.fixed(brand_height,Shadcn.sidebar_wordmark({path:m.resources.concat("/BullesWordmark.png"),width:brand_height*600/178,rtl:m.rtl})),
+        Component.fixed(brand_height,Component.row(Tokens.space.one,[
+            Component.fixed(brand_height,Component.plain(View.picture(m.resources.concat("/AppIcon.icns")))),
+            Component.flex(1,Shadcn.sidebar_wordmark({path:m.resources.concat("/BullesWordmark.png"),width:brand_height*600/178,rtl:m.rtl}))
+        ])),
         Component.fixed(Tokens.control.height, record_button(tr(m, "Nouvelle capture"))),
         space(20), Component.fixed(20, Shadcn.activity_header({title:tr(m,"Sessions"),detail:tr(m,"Annotations")})),
     ].append(Component.flex(1,history)).concat([ Component.fixed(1, Shadcn.separator),
