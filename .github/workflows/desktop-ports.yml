@@ -1,0 +1,51 @@
+name: Build Windows and Linux
+on:
+  workflow_dispatch:
+  push:
+    paths: ['Desktop/**', '.github/workflows/desktop-ports.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 22
+    defaults:
+      run:
+        working-directory: Desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Desktop/package-lock.json
+      - run: npm ci
+      - run: npm run package
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Record and annotate with the Linux package
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          chmod +x dist/*.AppImage
+          dist/*.AppImage --appimage-extract >/dev/null
+          timeout 90 xvfb-run -a squashfs-root/AppRun --smoke-test --no-sandbox
+          test -s "$RUNNER_TEMP/bulles-smoke.json"
+      - name: Record and annotate with the Windows package
+        if: runner.os == 'Windows'
+        run: |
+          $exe = (Get-Item dist/Bulles-Studio-Windows-x64.exe).FullName
+          $process = Start-Process $exe -ArgumentList '--smoke-test' -PassThru
+          if (-not $process.WaitForExit(90000)) { throw 'Recording timed out' }
+          if ($process.ExitCode -ne 0 -or -not (Test-Path "$env:RUNNER_TEMP/bulles-smoke.json")) { throw 'Recording failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bulles-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            Desktop/dist/*.AppImage
+            Desktop/dist/*.exe

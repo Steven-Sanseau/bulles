@@ -1,0 +1,18 @@
+{
+  "name": "bulles-studio",
+  "productName": "Bulles Studio",
+  "version": "0.1.3",
+  "private": true,
+  "description": "Enregistrements d’écran annotés et transcrits",
+  "author": "Steven Sanseau <steven@sanseau.me>",
+  "main": "main.cjs",
+  "scripts": {"start": "electron .", "package": "electron-builder --publish never"},
+  "devDependencies": {"electron": "45.6.1", "electron-builder": "26.18.0"},
+  "build": {
+    "appId": "app.bulles.Studio",
+    "files": ["*.cjs", "*.js", "*.css", "*.html", "icon.png"],
+    "directories": {"output": "dist"},
+    "linux": {"target": ["AppImage"], "category": "AudioVideo", "icon": "icon.png", "artifactName": "Bulles-Studio-Linux-x86_64.AppImage"},
+    "win": {"target": ["portable"], "icon": "icon.png", "artifactName": "Bulles-Studio-Windows-x64.exe"}
+  }
+}

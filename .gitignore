@@ -6,3 +6,5 @@ build/
 .env.*
 !.env.example
 *.apikey
+Desktop/node_modules/
+Desktop/dist/
