@@ -160,7 +160,13 @@ handle('ink',async()=>{
   const w=auxiliary(bounds,{transparent:true,hasShadow:false});overlay=w
   try{
     await w.loadFile(path.join(__dirname,'ink.html'))
-    return await new Promise(resolve=>{finishInk=resolve;w.once('closed',()=>resolve([]));w.setAlwaysOnTop(true,'screen-saver');w.show();w.focus()})
+    return await new Promise(resolve=>{finishInk=resolve;w.once('closed',()=>resolve([]));w.setAlwaysOnTop(true,'screen-saver');w.show();w.focus()
+      if(smoke)setTimeout(()=>{
+        for(const [type,x,y] of [['mouseDown',100,100],['mouseMove',130,120],['mouseUp',145,140]]){
+          w.webContents.sendInputEvent({type,x,y,button:'left',clickCount:1,modifiers:type==='mouseMove'?['leftButtonDown']:[]})
+        }
+      },300)
+    })
   }finally{finishInk=null;overlay=null;if(!w.isDestroyed())w.close()}
 })
 async function openPanel(){
@@ -264,7 +270,7 @@ app.whenReady().then(async () => {
   await win.loadFile(path.join(__dirname,'index.html'))
   if (smoke) {
     try {
-      await win.webContents.executeJavaScript('window.testCapture()')
+      await win.webContents.executeJavaScript(await fs.readFile(path.join(__dirname,'smoke.js'),'utf8'))
       if(process.env.RUNNER_TEMP){
         await win.webContents.executeJavaScript("document.getElementById('settings').onclick()")
         await fs.writeFile(path.join(process.env.RUNNER_TEMP,'bulles-settings.png'),(await win.webContents.capturePage()).toPNG())
@@ -274,6 +280,16 @@ app.whenReady().then(async () => {
       const dir=folder(item.id)
       for (const file of ['audio.wav','ecran.webm','01.png']) {
         if ((await fs.stat(path.join(dir,file))).size<100) throw Error('Fichier vide : '+file)
+      }
+      const ffmpeg=require('ffmpeg-static').replace(/app\.asar([/\\])/,'app.asar.unpacked$1')
+      const decode=require('node:util').promisify(require('node:child_process').execFile)
+      const [recovered,silent]=await history()
+      for(const [file,expectedSignal] of [[path.join(folder(silent.id),'ecran.webm'),false],[path.join(folder(recovered.id),'ecran.webm'),true],[path.join(root,'export.mp4'),true]]){
+        const {stdout}=await decode(ffmpeg,['-nostdin','-v','error','-i',file,'-map','0:a:0','-ac','1','-ar','16000','-f','s16le','pipe:1'],{encoding:'buffer',windowsHide:true})
+        let peak=0
+        for(let i=0;i+1<stdout.length;i+=2)peak=Math.max(peak,Math.abs(stdout.readInt16LE(i)))
+        if(!stdout.length||(peak>128)!==expectedSignal)throw Error('Piste son incorrecte : '+path.basename(file)+' ('+peak+')')
+        console.log('AUDIO_VERIFIED',path.basename(file),stdout.length,peak)
       }
       if ((await fs.stat(path.join(root,'export.mp4'))).size<1000) throw Error('Export MP4 vide')
       if (item.durationMs<1500 || item.annotations.length!==1) throw Error('Session invalide.')
