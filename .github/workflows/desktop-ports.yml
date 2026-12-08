@@ -17,7 +17,12 @@ jobs:
       run:
         working-directory: Desktop
     steps:
-      - uses: actions/checkout@v4
+      - name: Get the source archive for the exact Git SHA-256
+        shell: bash
+        working-directory: .
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "https://codeload.github.com/$GITHUB_REPOSITORY/tar.gz/$GITHUB_SHA" | tar xz --strip-components=1
       - uses: actions/setup-node@v4
         with:
           node-version: 24
