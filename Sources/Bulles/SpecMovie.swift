@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import VideoToolbox
 @preconcurrency import ScreenCaptureKit
 
@@ -40,6 +41,13 @@ private final class DisplayChoice: NSObject, SCContentSharingPickerObserver {
 final class SpecMovie: NSObject, SCRecordingOutputDelegate, SCStreamOutput {
     private var stream: SCStream?
     private var recording: SCRecordingOutput?
+    private var movieURL: URL?
+    private var audioOffset: CMTime?
+
+    @MainActor func markMicrophoneStart() {
+        audioOffset = recording?.recordedDuration
+    }
+
     private var completion: AsyncStream<String?>.Continuation?
     private var events: AsyncStream<String?>?
 
@@ -127,7 +135,7 @@ final class SpecMovie: NSObject, SCRecordingOutputDelegate, SCStreamOutput {
         config.width = max(2, Int(filter.contentRect.width))
         config.height = max(2, Int(filter.contentRect.height))
         config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
-        config.captureMicrophone = true
+        config.captureMicrophone = false
         config.showsCursor = true
         frames.sync { screenBounds = CGDisplayBounds(display.displayID) }
         let capture = SCStream(filter: filter, configuration: config, delegate: nil)
@@ -143,6 +151,7 @@ final class SpecMovie: NSObject, SCRecordingOutputDelegate, SCStreamOutput {
         try await capture.startCapture()
         stream = capture
         recording = output
+        movieURL = url
     }
 
     @MainActor func stop() async throws {
@@ -154,6 +163,35 @@ final class SpecMovie: NSObject, SCRecordingOutputDelegate, SCStreamOutput {
             if let error { throw NSError(domain: "Bulles", code: 3, userInfo: [NSLocalizedDescriptionKey: error]) }
             break
         }
+        if let url = movieURL, let audioOffset {
+            try await Self.attachMicrophone(to: url, offset: audioOffset)
+        }
+    }
+
+    // Use the same route-aware PCM recording for playback and the transcript.
+    static func attachMicrophone(to url: URL, offset: CMTime) async throws {
+        let movie = AVURLAsset(url: url)
+        let wav = AVURLAsset(url: url.deletingLastPathComponent().appendingPathComponent("audio.wav"))
+        let composition = AVMutableComposition()
+        guard let video = try await movie.loadTracks(withMediaType: .video).first,
+              let audio = try await wav.loadTracks(withMediaType: .audio).first,
+              let picture = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
+              let sound = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+        else { throw CocoaError(.fileReadCorruptFile) }
+        let videoRange = try await video.load(.timeRange)
+        try picture.insertTimeRange(videoRange, of: video, at: .zero)
+        picture.preferredTransform = try await video.load(.preferredTransform)
+        let audioRange = try await audio.load(.timeRange)
+        let start = offset.isNumeric ? CMTimeMaximum(.zero, offset) : .zero
+        let duration = CMTimeMinimum(audioRange.duration, videoRange.duration - start)
+        guard duration > .zero else { throw CocoaError(.fileReadCorruptFile) }
+        try sound.insertTimeRange(CMTimeRange(start: audioRange.start, duration: duration), of: audio, at: start)
+        guard let exporter = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough)
+        else { throw CocoaError(.fileWriteUnknown) }
+        let result = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".mov")
+        defer { try? FileManager.default.removeItem(at: result) }
+        try await exporter.export(to: result, as: .mov)
+        _ = try FileManager.default.replaceItemAt(url, withItemAt: result)
     }
 
     func recordingOutputDidStartRecording(_ recordingOutput: SCRecordingOutput) {}

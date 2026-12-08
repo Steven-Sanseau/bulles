@@ -215,6 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     movie = recorder
                 }
                 startLiveTranscription()
+                movie?.markMicrophoneStart()
                 try capture.start(to: dir.appendingPathComponent("audio.wav"))
                 sessionDir = dir
                 startedAt = Date()

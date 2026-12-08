@@ -111,7 +111,8 @@ if let command = arguments.first, command.hasPrefix("--") {
                 capture.onChunk = { _ in chunks += 1 }
                 capture.onSpectrum = { spectra += 1; loudest = max(loudest, $0.max() ?? 0) }
                 try capture.start(to: URL(fileURLWithPath: arguments[1]))
-                try await Task.sleep(nanoseconds: 2_000_000_000)
+                let seconds = arguments.count > 2 ? Int(arguments[2]) ?? 2 : 2
+                try await Task.sleep(nanoseconds: UInt64(min(60, max(1, seconds))) * 1_000_000_000)
                 let clock = capture.timeMs
                 let duration = capture.stop()
                 try await Task.sleep(nanoseconds: 100_000_000)
