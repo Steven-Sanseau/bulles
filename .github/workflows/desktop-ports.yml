@@ -56,6 +56,12 @@ jobs:
           if (Test-Path "$env:RUNNER_TEMP/bulles-smoke-error.txt") { Get-Content "$env:RUNNER_TEMP/bulles-smoke-error.txt" }
           Write-Output "Portable executable returned $($process.ExitCode)"
           if ($process.ExitCode -ne 0 -or -not (Test-Path "$env:RUNNER_TEMP/bulles-smoke.json")) { throw 'Recording failed' }
+      - name: Archive the settings shown by the packaged app
+        uses: actions/upload-artifact@v4
+        with:
+          name: Settings-${{ runner.os }}
+          path: ${{ runner.temp }}/bulles-settings.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: Bulles-${{ runner.os }}

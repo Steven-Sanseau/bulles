@@ -12,7 +12,11 @@ Ouvrez le DMG, glissez **Bulles Studio** dans **Applications**, puis lancez l’
 
 Dans la [release GitHub](https://github.com/Steven-Sanseau/bulles/releases/latest), téléchargez l’exécutable portable pour Windows x64 ou l’AppImage pour Linux x86-64. Sur Linux, rendez l’AppImage exécutable dans les propriétés du fichier avant de la lancer.
 
-Ouvrez **Réglages** pour configurer le fournisseur de transcription et la durée de conservation des sessions. Cliquez sur **Nouvelle capture**, puis cliquez dans l’aperçu pour marquer un point, ou sur **Annoter** pour prendre une capture entière. **Arrêter** enregistre la vidéo WebM et lance la transcription. Dans l’historique, chaque note permet de retrouver le passage vidéo correspondant. **Dossier** ouvre la vidéo, l’audio WAV, les images et le texte Markdown.
+Dans **Réglages → Autorisations**, sélectionnez une entrée et utilisez **Tester le microphone** pour vérifier le signal. Sans microphone disponible, Bulles enregistre l’écran et les annotations. Si un microphone devient disponible pendant la capture, Bulles reprend la voix à partir de sa connexion.
+
+**Transcription** permet de choisir le fournisseur, le modèle et la langue. **Capture** regroupe le zoom, la copie des images et les durées de conservation de l’audio, des captures et des sessions. **Raccourcis** permet d’affecter les commandes au clavier.
+
+Cliquez sur **Nouvelle capture**, puis sur **Stylo** dans le panneau flottant pour entourer un élément. À la relecture, cliquez sur une note ou dans la forme d’onde pour retrouver le passage correspondant. **Découper la vidéo…** et **Exporter la vidéo…** produisent un fichier MP4. **Dossier** ouvre les médias et le document Markdown de la session.
 
 ## Enregistrer une première session sur Mac
 

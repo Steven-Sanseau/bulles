@@ -6,6 +6,7 @@ const {services, header, transcribe} = require('./speech.cjs')
 
 const {defaults,registerShortcuts,pruneMedia,copySession,exportVideo,markdown,expire}=require('./controls.cjs')
 const {screen,globalShortcut}=require('electron')
+const {describePoint,pasteClipboard}=require('./platform.cjs')
 const smoke = process.argv.includes('--smoke-test')
 if (smoke) {
   app.commandLine.appendSwitch('use-fake-device-for-media-stream')
@@ -84,8 +85,10 @@ async function transcript(id) {
         note.text = text.join(' ')
       }
       record.rest = words.slice(index).map(w => w.text).join(' ')
+      if (!words.length) throw Error('Aucun texte détecté dans cet enregistrement.')
       delete record.transcriptionError
     } catch (error) { record.transcriptionError = error.message }
+    await pruneMedia(dir,record,config,Date.now()-Date.parse(record.startedAt)-record.durationMs)
     await fs.writeFile(path.join(dir,'session.md'),markdown(record))
     await save(path.join(dir,'session.json'),record)
   } finally { busy.delete(id); win?.webContents.send('refresh') }
@@ -101,13 +104,13 @@ handle('prefs',async () => {
   const {keys,...visible}=config
   const base=app.isPackaged ? process.resourcesPath : path.join(__dirname,'..','Resources')
   const table=await fs.readFile(path.join(base,'Interface.tsv'),'utf8')
-  return {...visible,table,platform:process.platform,defaults:defaults.shortcuts,providers:services,hasKeys:Object.fromEntries(Object.keys(services).map(id=>[id,Boolean(keys[id] || process.env[(id==='grok'?'XAI':id.toUpperCase())+'_API_KEY'])]))}
+  return {...visible,table,packaged:app.isPackaged,platform:process.platform,defaults:defaults.shortcuts,providers:services,hasKeys:Object.fromEntries(Object.keys(services).map(id=>[id,Boolean(keys[id] || process.env[(id==='grok'?'XAI':id.toUpperCase())+'_API_KEY'])]))}
 })
 handle('settings',async options => {
   const {provider,days,key,model,language,locale,zoom,pasteImages,microphone,audioDays,imageDays,shortcuts}=options
   const periods=[0,1,3,7,30], langs=['fr','en','es','de','pt','zh','hi','ar']
   if (!Object.hasOwn(services,provider) || !periods.includes(days) || !periods.includes(imageDays) || ![...periods,-1].includes(audioDays)
-    || !['auto',...langs].includes(language) || !['system',...langs,'zh-Hans'].includes(locale) || ![1,1.5,2,2.5,3,4].includes(zoom)
+    || !['auto',...langs].includes(language) || !['system',...langs,'zh-Hans'].includes(locale) || ![1,1.5,2,2.5,3,3.5,4].includes(zoom)
     || typeof microphone!=='string' || typeof model!=='string' || typeof pasteImages!=='boolean') throw Error('Réglages invalides.')
   const next={...config,provider,days,language,locale,zoom,pasteImages,microphone,audioDays,imageDays,shortcuts,models:{...config.models,[provider]:model},keys:{...config.keys}}
   if (key) {
@@ -115,7 +118,7 @@ handle('settings',async options => {
     next.keys[provider]=safeStorage.encryptString(key).toString('base64')
   }
   try {
-    registerShortcuts(shortcuts,dispatch)
+    if (JSON.stringify(shortcuts)!==JSON.stringify(config.shortcuts)) registerShortcuts(shortcuts,dispatch)
     await save(configPath,next)
   } catch(error){try {registerShortcuts(config.shortcuts,dispatch)}catch{}; throw error}
   config=next;await clean()
@@ -134,6 +137,10 @@ handle('micSettings',async ()=>{
 function dispatch(name){
   if(name==='panel'){if(panel && !panel.isDestroyed()){panel.isVisible()?panel.hide():panel.show()}else{win.show();win.focus()}return}
   if(name==='purge'){dialog.showMessageBox(win,{message:'Mettre tous les audios et captures à la corbeille ?',buttons:['Annuler','Mettre à la corbeille'],cancelId:0}).then(({response})=>response===1 && clean(false,true)).catch(report);return}
+  if(name==='copy'){
+    history().then(async([item])=>{if(item){await copySession(folder(item.id),item,config.pasteImages);await pasteClipboard()}}).catch(report)
+    return
+  }
   win.webContents.send('command',name)
 }
 let finishInk
@@ -167,7 +174,7 @@ handle('begin',async () => {
   const now = new Date()
   const id = now.toISOString().replace('T','_').replace(/[:.]/g,'-').slice(0,-1)
   await fs.mkdir(folder(id))
-  const record = {startedAt:now.toISOString(),durationMs:0,rest:'',annotations:[]}
+  const record = {startedAt:now.toISOString(),durationMs:0,rest:'',annotations:[],peaks:[]}
   const dir = folder(id)
   await fs.writeFile(path.join(dir,'audio.wav'),header(0))
   await fs.writeFile(path.join(dir,'ecran.webm'),'')
@@ -181,18 +188,28 @@ function append(kind,data) {
   const buffer=Buffer.from(data)
   current.queue=current.queue.then(async () => {
     await fs.appendFile(path.join(folder(current.id),kind),buffer)
-    if (kind==='audio.wav') current.bytes += buffer.length
+    if (kind==='audio.wav') {
+      let peak=0
+      for(let i=0;i+1<buffer.length;i+=2)peak=Math.max(peak,Math.abs(buffer.readInt16LE(i)))
+      current.record.peaks.push(Math.min(255,Math.round(peak/128)))
+      current.bytes+=buffer.length
+    }
   })
   return current.queue
 }
 handle('pcm', data => append('audio.wav',data))
 handle('video', data => append('ecran.webm',data))
-handle('note', async (ms,data) => {
+handle('note', async (ms,data,point) => {
   const current=active
   if (!current) throw Error('Capture inactive.')
   const index=current.record.annotations.length+1
   const screenshot=String(index).padStart(2,'0')+'.png'
-  current.record.annotations.push({index,timeMs:Math.round(ms),screenshot,text:''})
+  const note={index,timeMs:Math.round(ms),screenshot,text:''}
+  current.record.annotations.push(note)
+  if(point && [point.x,point.y].every(n=>Number.isFinite(n)&&n>=0&&n<=1)){
+    const b=(captureDisplay||screen.getPrimaryDisplay()).bounds
+    note.element=await describePoint({x:Math.round(b.x+b.width*point.x),y:Math.round(b.y+b.height*point.y)})
+  }
   await fs.writeFile(path.join(folder(current.id),screenshot),Buffer.from(data))
 })
 handle('end',async (duration,hasSignal=true) => {
@@ -248,6 +265,11 @@ app.whenReady().then(async () => {
   if (smoke) {
     try {
       await win.webContents.executeJavaScript('window.testCapture()')
+      if(process.env.RUNNER_TEMP){
+        await win.webContents.executeJavaScript("document.getElementById('settings').onclick()")
+        await fs.writeFile(path.join(process.env.RUNNER_TEMP,'bulles-settings.png'),(await win.webContents.capturePage()).toPNG())
+        await win.webContents.executeJavaScript("document.getElementById('cancel').click()")
+      }
       const [item]=await history()
       const dir=folder(item.id)
       for (const file of ['audio.wav','ecran.webm','01.png']) {

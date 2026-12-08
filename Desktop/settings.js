@@ -12,10 +12,10 @@ for(const name of tabNames){
 }
 options('language',{auto:'Détection automatique',...langs})
 options('locale',{system:'Système',...langs})
-options('zoom',Object.fromEntries([1,1.5,2,2.5,3,4].map(n=>[n,n+'×'])))
+options('zoom',Object.fromEntries([1,1.5,2,2.5,3,3.5,4].map(n=>[n,n+'×'])))
 const periods={0:'Toujours garder',1:'24 heures',3:'3 jours',7:'7 jours',30:'30 jours'}
 for(const id of ['days','audioDays','imageDays'])options(id,id==='audioDays'?{'-1':'Après transcription',...periods}:periods)
-const shortcutNames={record:'Démarrer ou arrêter',annotate:'Stylo',panel:'Panneau flottant',copy:'Copier la session',purge:'Nettoyer les médias'}
+const shortcutNames={record:'Démarrer ou arrêter',annotate:'Stylo',panel:'Panneau flottant',copy:'Coller le dernier : texte puis images',purge:'Nettoyer les médias'}
 for(const [id,label] of Object.entries(shortcutNames)){
   const row=element('label',label),input=document.createElement('input')
   input.id='shortcut-'+id;input.placeholder='Aucun';input.readOnly=true
@@ -26,7 +26,8 @@ for(const [id,label] of Object.entries(shortcutNames)){
     if(['Meta','Alt','Control','Shift'].includes(e.key)||!(e.ctrlKey||e.metaKey||e.altKey))return
     input.value=[e.ctrlKey?'Ctrl':'',e.metaKey?'Super':'',e.altKey?'Alt':'',e.shiftKey?'Shift':'',e.code.startsWith('Key')?e.code.slice(3):e.key===' '?'Space':e.key].filter(Boolean).join('+')
   }
-  row.append(input);$('shortcuts').append(row)
+  const reset=element('button','Par défaut');reset.type='button';reset.onclick=()=>{input.value=prefs.defaults[id]}
+  row.append(input,reset);$('shortcuts').append(row)
 }
 function providerFields(){
   const id=$('provider').value
@@ -96,4 +97,4 @@ function localize(p){
     if(translations.has(fr)){const translated=translations.get(fr);node.data=translated;originalText.set(node,{fr,last:translated})}
   }
 }
-api.prefs().then(p=>{prefs=p;localize(p)}).catch(e=>tell(e.message))
+api.prefs().then(p=>{prefs=p;$('wordmark').src=p.packaged?'wordmark.png':'../Resources/BullesWordmark.png';localize(p)}).catch(e=>tell(e.message))

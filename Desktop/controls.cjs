@@ -39,7 +39,7 @@ function markdown(record) {
   const parts=record.annotations.map(n=>{
     const time=Math.floor(n.timeMs/1000)
     const heading='## '+n.index+' · Point à l’écran ('+Math.floor(time/60)+':'+String(time%60).padStart(2,'0')+')'
-    return [heading,n.text,screenshotName(n.screenshot)?'![Annotation '+n.index+']('+n.screenshot+')':''].filter(Boolean).join('\n\n')
+    return [heading,n.element,n.text,screenshotName(n.screenshot)?'![Annotation '+n.index+']('+n.screenshot+')':''].filter(Boolean).join('\n\n')
   })
   if (record.rest) parts.push(record.rest)
   return parts.join('\n\n')

@@ -21,7 +21,11 @@
       "*.js",
       "*.css",
       "*.html",
-      "icon.png"
+      "icon.png",
+      {
+        "from": "../Resources/BullesWordmark.png",
+        "to": "wordmark.png"
+      }
     ],
     "directories": {
       "output": "dist"

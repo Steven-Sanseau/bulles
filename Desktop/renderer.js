@@ -25,11 +25,12 @@ async function refresh() {
   if(!item){player.removeAttribute('src');player.load();$('document').append(element('p','Enregistrez l’écran, expliquez la modification et entourez la zone concernée.'));return}
   const url=asset(item.id,item.video || 'ecran.webm')
   if(player.getAttribute('src')!==url)player.src=url
+  drawTimeline(item)
   $('document').append(element('h3','Transcription'))
   for(const n of item.annotations){
     const card=element('article',''),seek=element('button','Note '+n.index+' · '+(n.timeMs/1000).toFixed(1)+' s')
     seek.onclick=()=>{player.currentTime=n.timeMs/1000}
-    card.append(seek)
+    card.append(seek);if(n.element)card.append(element('strong',n.element))
     if(n.screenshot){const img=element('img','');img.src=asset(item.id,n.screenshot);img.alt='Annotation '+n.index;card.append(img)}
     card.append(element('p',n.text));$('document').append(card)
   }
@@ -166,7 +167,7 @@ async function inkNote(){
     const crop=document.createElement('canvas');crop.width=w;crop.height=h
     crop.getContext('2d').drawImage(frame,-Math.min(frame.width-w,Math.max(0,(minX+maxX-w)/2)),-Math.min(frame.height-h,Math.max(0,(minY+maxY-h)/2)))
     const blob=await new Promise(resolve=>crop.toBlob(resolve,'image/png'))
-    await api.note(time,await blob.arrayBuffer());tell('Note '+(++r.notes)+' enregistrée.')
+    await api.note(time,await blob.arrayBuffer(),{x:(minX+maxX)/(2*frame.width),y:(minY+maxY)/(2*frame.height)});tell('Note '+(++r.notes)+' enregistrée.')
   }finally{r.inking=false}
 }
 $('annotate').onclick=run(inkNote)
@@ -193,14 +194,57 @@ window.testCapture=async()=>{
     devices.getUserMedia=async()=>{throw new DOMException('Requested device not found','NotFoundError')}
     await start();await pause(1800);await annotate();await stop()
     if(!(await api.history())[0].transcriptionError?.includes('Aucune voix'))throw Error('Session silencieuse perdue')
-    await start();devices.getUserMedia=original;devices.dispatchEvent(new Event('devicechange'))
+    devices.getUserMedia=async constraints=>{
+      const muted=await original(constraints);muted.getAudioTracks()[0].enabled=false;return muted
+    }
+    await start();await pause(3900)
+    if(recording.hasSignal||!$('micStatus').textContent.includes('Aucun signal'))throw Error('Entrée silencieuse non signalée')
+    devices.getUserMedia=original;devices.dispatchEvent(new Event('devicechange'))
     for(let i=0;i<50&&!recording.hasSignal;i++)await pause(100)
     if(!recording.hasSignal)throw Error('Signal non récupéré')
     await pause(1600);await annotate();await stop()
     const item=(await api.history())[0];await api.export(item.id,{start:0,end:1})
     await $('settings').onclick()
     for(const b of $('tabs').children){b.click();if(!document.querySelector('section[data-tab]:not([hidden])'))throw Error('Onglet vide')}
-    $('cancel').click()
+    $('days').value='7';$('zoom').value='3.5'
+    const form=$('preferences').querySelector('form')
+    await form.onsubmit({preventDefault(){}})
+    if($('preferences').open|| (await api.prefs()).days!==7 || (await api.prefs()).zoom!==3.5)throw Error('Préférences non enregistrées : '+$('settingsError').textContent)
   }finally{devices.getUserMedia=original}
 }
 refresh().catch(e=>tell(e.message))
+
+function drawTimeline(item){
+  const canvas=$('timeline'),ctx=canvas.getContext('2d')
+  const width=Math.max(240,canvas.clientWidth),height=46
+  canvas.width=width;canvas.height=height
+  const peaks=item.peaks||[]
+  ctx.fillStyle='#55554e'
+  for(let x=0;x<width;x+=3){
+    const sample=peaks[Math.floor(x/width*peaks.length)]||0
+    const h=2+30*Math.sqrt(sample/255)
+    ctx.fillRect(x,(height-h)/2,2,h)
+  }
+  ctx.fillStyle='#ef682e'
+  for(const n of item.annotations){
+    const x=n.timeMs/Math.max(1,item.durationMs)*width
+    ctx.fillRect(x,4,2,height-8);ctx.fillText(String(n.index),x+3,11)
+  }
+  const play=$('player').currentTime*1000/item.durationMs*width
+  if(Number.isFinite(play)){ctx.fillStyle='#202020';ctx.fillRect(play,0,2,height)}
+}
+$('timeline').onclick=e=>{
+  const item=currentItem();if(!item)return
+  const b=e.currentTarget.getBoundingClientRect()
+  $('player').currentTime=(e.clientX-b.left)/b.width*item.durationMs/1000
+}
+$('player').ontimeupdate=()=>{if(!recording&&currentItem())drawTimeline(currentItem())}
+window.addEventListener('keydown',e=>{
+  if(recording||document.querySelector('dialog[open]')||!currentItem()||e.target.closest('input,select,textarea,button'))return
+  const v=$('player')
+  if(e.code==='Space'){e.preventDefault();v.paused?v.play().catch(err=>tell(err.message)):v.pause()}
+  if(e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)){
+    e.preventDefault();const times=currentItem().annotations.map(n=>n.timeMs/1000)
+    v.currentTime=e.key==='ArrowRight'?(times.find(t=>t>v.currentTime+.05)??currentItem().durationMs/1000):([...times].reverse().find(t=>t<v.currentTime-.05)??0)
+  }
+})
