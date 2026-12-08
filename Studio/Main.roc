@@ -138,7 +138,8 @@ perform! = |model| {
 				}
 			}
 			sorted = $sessions.sort_with(|a, b| if (a.order > b.order) Before else if (a.order < b.order) After else Same)
-			if model.request != Load {
+			selected_updated = incremental and names.contains((m.sessions.get(m.selected).map_ok(|s| s.title)) ?? "")
+			if model.request != Load and !selected_updated {
 				if sorted == m.sessions { return m }
 			}
 			selected = match m.sessions.get(m.selected) {
@@ -151,7 +152,7 @@ perform! = |model| {
                 Err(_) => m.offset
             }
             next = { ..m,sessions:sorted,selected,offset,confirming:Bool.False,notice:"" }
-            if model.request != Load and m.sessions.get(m.selected).is_ok() and sorted.get(selected).map_ok(|entry| entry.folder) == m.sessions.get(m.selected).map_ok(|entry| entry.folder) { next } else { load_doc!(next) }
+            if model.request != Load and !selected_updated and m.sessions.get(m.selected).is_ok() and sorted.get(selected).map_ok(|entry| entry.folder) == m.sessions.get(m.selected).map_ok(|entry| entry.folder) { next } else { load_doc!(next) }
 		}
 		Launch => {
             Stderr.line!(if m.recording == "idle" "action:record" else "action:stop") ?? {}
