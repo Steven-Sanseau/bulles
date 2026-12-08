@@ -42,7 +42,7 @@ async function refresh() {
 
 async function connectMic(r){
   const revision=++r.route
-  const mic=await navigator.mediaDevices.getUserMedia({audio:{deviceId:'default'},video:false})
+  const mic=await navigator.mediaDevices.getUserMedia({audio:true,video:false})
   if(r.closed || revision!==r.route){mic.getTracks().forEach(t=>t.stop());return}
   const input=r.context.createMediaStreamSource(mic)
   input.connect(r.mix)

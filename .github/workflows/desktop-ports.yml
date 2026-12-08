@@ -28,6 +28,13 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: Desktop/package-lock.json
+      - name: Cache desktop packaging tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/AppData/Local/electron-builder/Cache
+            ~/.cache/electron-builder
+          key: desktop-builder-${{ runner.os }}-26.18.0
       - run: npm ci
       - run: npm run package
         env:
@@ -46,6 +53,8 @@ jobs:
           $exe = (Get-Item dist/Bulles-Studio-Windows-x64.exe).FullName
           $process = Start-Process $exe -ArgumentList '--smoke-test' -PassThru
           if (-not $process.WaitForExit(90000)) { throw 'Recording timed out' }
+          if (Test-Path "$env:RUNNER_TEMP/bulles-smoke-error.txt") { Get-Content "$env:RUNNER_TEMP/bulles-smoke-error.txt" }
+          Write-Output "Portable executable returned $($process.ExitCode)"
           if ($process.ExitCode -ne 0 -or -not (Test-Path "$env:RUNNER_TEMP/bulles-smoke.json")) { throw 'Recording failed' }
       - uses: actions/upload-artifact@v4
         with:

@@ -183,7 +183,10 @@ app.whenReady().then(async () => {
       if (process.env.RUNNER_TEMP) await save(path.join(process.env.RUNNER_TEMP,'bulles-smoke.json'),{durationMs:item.durationMs,notes:item.annotations.length})
       console.log('BULLES_CAPTURE_OK',item.durationMs)
       app.exit(0)
-    } catch (error) { console.error(error); app.exit(1) }
+    } catch (error) {
+      if (process.env.RUNNER_TEMP) await fs.writeFile(path.join(process.env.RUNNER_TEMP,'bulles-smoke-error.txt'),String(error.stack || error))
+      console.error(error); app.exit(1)
+    }
   } else {
     await clean()
     setInterval(()=>clean().catch(report),3600000).unref()
