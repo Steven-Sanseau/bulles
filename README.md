@@ -6,9 +6,15 @@ Bulles Studio permet de commenter un écran à voix haute et d’entourer ce don
 
 [Télécharger Bulles Studio pour Mac Apple Silicon](https://github.com/Steven-Sanseau/bulles/releases/latest) · macOS 15.2 ou ultérieur
 
-Ouvrez le DMG, glissez **Bulles Studio** dans **Applications**, puis lancez l’app. La version 0.1.0 est signée et notarisée par Apple. Le Mac est actuellement la seule plateforme prise en charge.
+Ouvrez le DMG, glissez **Bulles Studio** dans **Applications**, puis lancez l’app. Le DMG est signé et notarisé par Apple.
 
-## Enregistrer une première session
+## Installer sur Windows ou Linux
+
+Dans la [release GitHub](https://github.com/Steven-Sanseau/bulles/releases/latest), téléchargez l’exécutable portable pour Windows x64 ou l’AppImage pour Linux x86-64. Sur Linux, rendez l’AppImage exécutable dans les propriétés du fichier avant de la lancer.
+
+Ouvrez **Réglages** pour configurer le fournisseur de transcription et la durée de conservation des sessions. Cliquez sur **Nouvelle capture**, puis cliquez dans l’aperçu pour marquer un point, ou sur **Annoter** pour prendre une capture entière. **Arrêter** enregistre la vidéo WebM et lance la transcription. Dans l’historique, chaque note permet de retrouver le passage vidéo correspondant. **Dossier** ouvre la vidéo, l’audio WAV, les images et le texte Markdown.
+
+## Enregistrer une première session sur Mac
 
 1. Dans **Réglages → Transcription**, choisissez un fournisseur de transcription et renseignez votre propre clé API. Bulles prend notamment en charge AssemblyAI.
 2. Dans **Réglages → Autorisations**, activez le microphone et l’enregistrement de l’écran. L’accessibilité permet notamment d’identifier l’élément annoté et de coller les captures à la suite du texte.
@@ -24,13 +30,18 @@ Les sessions sont enregistrées dans `~/Bulles/`. Chaque dossier contient les do
 
 | Répertoire | Rôle |
 | --- | --- |
+| `Desktop/` | Enregistreur Windows et Linux, interface Electron et paquets x64. |
 | `Studio/` | Interface en Roc, navigation, réglages et présentation des passages de transcription. |
 | `Sources/Bulles/` | Application macOS en Swift, capture de l’écran et du micro, stylo et presse-papiers. |
 | `Sources/BullesCore/` | Modèles de session, segmentation de la parole, fournisseurs de transcription et exports. |
 | `Sources/SessionIndex/` | Index des annotations et des horodatages utilisé par Studio. |
 | `Tests/` | Tests Swift du cœur métier et de l’intégration macOS. |
 
-### Compiler depuis les sources
+### Compiler sur Windows ou Linux
+
+Avec Node.js 24, exécutez `npm ci` puis `npm run package` depuis `Desktop/`. Le paquet de la plateforme courante est écrit dans `Desktop/dist/`.
+
+### Compiler sur Mac
 
 La compilation nécessite Xcode avec le SDK macOS 26, le compilateur Roc compatible avec `roc-ui/build-app` et l’accès au dépôt **roc-ui**, actuellement privé. Le paquet distribué sur GitHub fonctionne indépendamment de cette dépendance de développement.
 
