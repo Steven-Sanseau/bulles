@@ -1,9 +1,59 @@
 import BullesCore
 import Foundation
 
+/// A process releases its lock on exit, including after a crash.
+final class SessionFolderLock {
+    private let descriptor: Int32
+    init?(_ folder: URL) {
+        let fd = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { close(fd); return nil }
+        descriptor = fd
+    }
+    deinit { close(descriptor) }
+}
+
 /// Reads the sessions saved on disk, most recent first.
 enum SessionStore {
     static let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Bulles")
+
+    static var sessionRetention: AudioRetention {
+        UserDefaults.recorder.string(forKey: "sessionRetention").flatMap(AudioRetention.init(rawValue:)) ?? .always
+    }
+
+    static func historyFolders(in root: URL = root) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []).filter {
+            isSessionFolder($0) && $0.lastPathComponent.range(of: #"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-\d{3})?$"#, options: .regularExpression) != nil &&
+            (isRegularFile($0.appendingPathComponent("session.md")) || isRegularFile($0.appendingPathComponent("ecran.mov")))
+        }
+    }
+
+    static func trashSessions(_ folders: [URL], olderThan retention: AudioRetention = .none, now: Date = Date()) throws {
+        guard retention != .always else { return }
+        var changed = false
+        var failure: Error?
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        for folder in folders {
+            guard let lock = SessionFolderLock(folder) else { continue }
+            defer { withExtendedLifetime(lock) {} }
+            if retention != .none {
+                let session = load(folder)
+                let ended = session.map { $0.startedAt.addingTimeInterval(Double($0.durationMs) / 1000) }
+                guard let date = ended ?? parser.date(from: String(folder.lastPathComponent.prefix(19))),
+                      retention.isExpired(endedAt: date, now: now) else { continue }
+            }
+            do {
+                try FileManager.default.trashItem(at: folder, resultingItemURL: nil)
+                changed = true
+            } catch { failure = error }
+        }
+        if changed {
+            DistributedNotificationCenter.default().postNotificationName(Notification.Name("app.bulles.Studio.refresh"), object: nil, userInfo: nil, deliverImmediately: true)
+        }
+        if let failure { throw failure }
+    }
 
     static var audioRetention: AudioRetention {
         UserDefaults.recorder.string(forKey: "audioRetention").flatMap(AudioRetention.init(rawValue:)) ?? .fallback
@@ -65,6 +115,7 @@ enum SessionStore {
             cleanupScheduled = true
             maintenance.asyncAfter(deadline: .now() + 1) {
                 cleanupScheduled = false
+                if sessionRetention != .always { try? trashSessions(historyFolders(), olderThan: sessionRetention) }
                 cleanAudio()
                 cleanImages()
             }

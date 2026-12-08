@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Bulles",
-    platforms: [.macOS("26.0")],
+    platforms: [.macOS("15.2")],
     dependencies: [.package(path: "../roc/roc-ui")],
     targets: [
         .target(name: "BullesCore"),

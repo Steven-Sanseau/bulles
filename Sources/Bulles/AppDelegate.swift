@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let sessionsRoot = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Bulles")
 
     // Current session.
+    private var sessionLock: SessionFolderLock?
     private var sessionDir: URL?
     private var startedAt = Date()
     // Pending screenshots and the exporter retain their own recording after the next start.
@@ -207,6 +208,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         dir = sessionsRoot.appendingPathComponent(formatter.string(from: timestamp))
                     }
                 }
+                guard let lock = SessionFolderLock(dir) else { throw CocoaError(.fileWriteUnknown) }
+                sessionLock = lock
                 if videoSpec {
                     _ = await closingMovie?.value
                     closingMovie = nil
@@ -234,6 +237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if let recorder = movie { try? await recorder.stop() }
                 movie = nil
                 _ = await closingMovie?.value
+                sessionLock = nil
                 settings.protectCredentials(false)
                 let failure = SpecMovie.permissionError(error) ?? error
                 lastError = failure.localizedDescription
@@ -322,6 +326,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pending = []
         self.stream = nil
         movie = nil
+        let lock = sessionLock
+        sessionLock = nil
         sessionDir = nil
         videoSpec = false
         let previousClose = closingMovie
@@ -333,6 +339,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         closingMovie = close
         Task { @MainActor in
             defer {
+                withExtendedLifetime(lock) {}
                 self.finishingCount -= 1
                 self.refreshStatus()
                 self.finishQuitIfReady()
@@ -405,6 +412,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if self.panelGeneration == generation { self.hud.hide() }
                 }
             }
+        }
+    }
+
+    func cleanHistory() {
+        let folders = SessionStore.historyFolders()
+        guard !folders.isEmpty else { return }
+        let alert = NSAlert()
+        alert.messageText = InterfaceLanguage.text("Nettoyer les sessions ?")
+        alert.informativeText = InterfaceLanguage.text("Les sessions seront déplacées à la corbeille avec leurs médias et leur texte. La capture en cours est conservée.")
+        alert.addButton(withTitle: InterfaceLanguage.text("Annuler"))
+        alert.addButton(withTitle: InterfaceLanguage.text("Mettre à la corbeille"))
+        alert.addButton(withTitle: InterfaceLanguage.text("Selon mes réglages"))
+        let choice = alert.runModal()
+        guard choice == .alertSecondButtonReturn || choice == .alertThirdButtonReturn else { return }
+        let retention: AudioRetention = choice == .alertThirdButtonReturn ? SessionStore.sessionRetention : .none
+        SessionStore.maintenance.async {
+            do { try SessionStore.trashSessions(folders, olderThan: retention) }
+            catch { DispatchQueue.main.async { NSApp.presentError(error) } }
         }
     }
 

@@ -256,11 +256,15 @@ if let command = arguments.first, command.hasPrefix("--") {
                 guard arguments.count == 3 else { finish(2, "invalid arguments") }
                 let folder = URL(fileURLWithPath: arguments[2]).standardizedFileURL
                 let root = ProcessInfo.processInfo.environment["BULLES_SESSIONS"].map { URL(fileURLWithPath: $0) } ?? SessionStore.root
-                guard folder.resolvingSymlinksInPath().deletingLastPathComponent().path == root.resolvingSymlinksInPath().path,
-                      let session = SessionStore.load(folder) else { finish(2, "invalid session") }
+                guard folder.deletingLastPathComponent().resolvingSymlinksInPath().path == root.resolvingSymlinksInPath().path else { finish(2, "invalid session") }
                 switch arguments[1] {
-                case "trash": try FileManager.default.trashItem(at: folder, resultingItemURL: nil)
-                case "text", "images": Pipeline.copy(Pipeline.clip(of: session, in: folder), arguments[1] == "text" ? .text : .images)
+                case "trash":
+                    guard SessionStore.historyFolders(in: root).contains(where: { $0.path == folder.path }),
+                          let lock = SessionFolderLock(folder) else { finish(2, "session busy or unavailable") }
+                    try withExtendedLifetime(lock) { try FileManager.default.trashItem(at: folder, resultingItemURL: nil) }
+                case "text", "images":
+                    guard let session = SessionStore.load(folder) else { finish(2, "invalid session") }
+                    Pipeline.copy(Pipeline.clip(of: session, in: folder), arguments[1] == "text" ? .text : .images)
                 default: finish(2, "invalid action")
                 }
             case "--copy-check":
@@ -635,7 +639,8 @@ let delegate = AppDelegate()
 application.delegate = delegate
 if isStudio {
     try RocDesktop.run { action in
-        if action == "record" { delegate.startVideoSpec() }
+        if action == "clean-history" { delegate.cleanHistory() }
+        else if action == "record" { delegate.startVideoSpec() }
         else if action == "stop" { delegate.stopRecording() }
         else if action.hasPrefix("copy-session ") { delegate.copySession(named: String(action.dropFirst("copy-session ".count))) }
     }

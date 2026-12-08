@@ -22,7 +22,8 @@ final class SpeechClientTests: XCTestCase {
             if let field {
                 let body = String(decoding: try XCTUnwrap(req.httpBody), as: UTF8.self)
                 XCTAssertTrue(body.contains("name=\"\(field)\"\r\n\r\n\(provider.defaultModel)"))
-                XCTAssertTrue(body.contains(provider == .elevenlabs ? "name=\"language_code\"" : "name=\"language\""))
+                let languageField = [SpeechProvider.elevenlabs: "language_code", .openai: "languages[]"][provider] ?? "language"
+                XCTAssertTrue(body.contains("name=\"\(languageField)\""))
                 XCTAssertTrue(body.components(separatedBy: "name=\"file\"").last?.contains("audio-fixture") == true)
             } else {
                 XCTAssertEqual(req.httpBody, audio)

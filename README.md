@@ -4,7 +4,7 @@ Bulles Studio permet de commenter un écran à voix haute et d’entourer ce don
 
 ## Installer sur Mac
 
-[Télécharger Bulles Studio pour Mac Apple Silicon](https://github.com/Steven-Sanseau/bulles/releases/latest) · macOS 26 ou ultérieur
+[Télécharger Bulles Studio pour Mac Apple Silicon](https://github.com/Steven-Sanseau/bulles/releases/latest) · macOS 15.2 ou ultérieur
 
 Ouvrez le DMG, glissez **Bulles Studio** dans **Applications**, puis lancez l’app. La version 0.1.0 est signée et notarisée par Apple. Le Mac est actuellement la seule plateforme prise en charge.
 

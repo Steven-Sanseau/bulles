@@ -375,6 +375,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         }
         fields += [protected ? "protected" : "", protected ? "" : storedKey, String(keyLength)]
         fields.append(Bundle.main.bundleURL.lastPathComponent)
+        fields.append(t(SessionStore.sessionRetention.title))
         window?.title = t("Réglages de Bulles")
         guard fields != previous else { return }
         previous = fields
@@ -396,9 +397,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                 model.message = nil
             case "zoom":
                 if let zoom = Double(value), (1...4).contains(zoom) { prefs.set(zoom,forKey:"zoom") }
-            case "audio", "images":
+            case "audio", "images", "sessions":
                 guard let rule = AudioRetention(rawValue: value), parts[1] == "audio" || rule != .none else { return }
-                prefs.set(value, forKey: parts[1] == "audio" ? "audioRetention" : "imageRetention")
+                let key = ["audio": "audioRetention", "images": "imageRetention", "sessions": "sessionRetention"][parts[1]]!
+                prefs.set(value, forKey: key)
                 SessionStore.scheduleCleanup()
             default: return
             }

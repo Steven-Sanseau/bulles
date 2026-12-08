@@ -15,9 +15,9 @@ import Readout
 import I18n
 
 Session : { folder : Str, title : Str, order : U64, video : Bool, markers : List(Str) }
-Action : [RecordingState(Str), Language(Str), Dismiss, Cue(U64), SpeechScroll(U64), Moment(U64), More, Sync(Str), Select(U64), Scroll(F32), Height(F32), Width(F32), VideoAction(Str), Record, Settings, Reveal, CopySession, Trash, CancelTrash, ConfirmTrash]
+Action : [RecordingState(Str), Language(Str), Dismiss, Cue(U64), SpeechScroll(U64), Moment(U64), More, Sync(Str), Select(U64), Scroll(F32), Height(F32), Width(F32), VideoAction(Str), Record, Settings, CleanHistory, Reveal, CopySession, Trash, CancelTrash, ConfirmTrash]
 MomentData : { speech : Str, file : Str, time : Str, id : Str, ms : Str }
-Model : { recording : Str, table : Str, resources : Str, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, width : F32, speech_offset : U64, revision : U64, video_command : Str, selected : U64, notice : Str, request : [Idle, Load, Check, Added(List(Str)), Read, Launch, Preferences, Folder, Copy(Str)] }
+Model : { recording : Str, table : Str, resources : Str, more : Bool, moment : U64, moments : List(MomentData), confirming : Bool, strings : Dict(Str, Str), rtl : Bool, root : Str, sessions : List(Session), offset : F32, height : F32, width : F32, speech_offset : U64, revision : U64, video_command : Str, selected : U64, notice : Str, request : [Idle, Load, Check, Added(List(Str)), Read, Launch, Clean, Preferences, Folder, Copy(Str)] }
 
 tr = |m, key| m.strings.get(key) ?? key
 
@@ -39,6 +39,7 @@ update = |m, action| match action {
     VideoAction(cmd) => { ..m, revision:m.revision+1,video_command:cmd }
 
 	Record => { ..m, request: Launch }
+	CleanHistory => { ..m, request: Clean }
 	Settings => { ..m, request: Preferences }
 	Reveal => { ..m, request: Folder, more: Bool.False }
     CopySession => { ..m, request: Copy("session"), more: Bool.False }
@@ -146,7 +147,7 @@ perform! = |model| {
             }
             first = (m.offset / Tokens.activity.row_height).floor_to_u64_try() ?? 0
             offset = if m.offset <= 0 0 else match m.sessions.get(first) {
-                Ok(anchor) => (sorted.find_first_index(|entry| entry.folder == anchor.folder) ?? first).to_f32()*Tokens.activity.row_height + m.offset-first.to_f32()*Tokens.activity.row_height
+                Ok(anchor) => (sorted.find_first_index(|entry| entry.folder == anchor.folder) ?? U64.min(first,sorted.len().minus_saturated(1))).to_f32()*Tokens.activity.row_height + m.offset-first.to_f32()*Tokens.activity.row_height
                 Err(_) => m.offset
             }
             next = { ..m,sessions:sorted,selected,offset,confirming:Bool.False,notice:"" }
@@ -155,6 +156,10 @@ perform! = |model| {
 		Launch => {
             Stderr.line!(if m.recording == "idle" "action:record" else "action:stop") ?? {}
             { ..m, notice:"" }
+        }
+        Clean => {
+            Stderr.line!("action:clean-history") ?? {}
+            m
         }
         Preferences => {
 			exe = Env.exe_path!() ?? Path.utf8("")
@@ -248,7 +253,7 @@ session_view = |m| {
         Component.fixed(Tokens.control.height, Component.row(0,[Component.fixed(Tokens.space.two,Kit.space),Component.flex(1,record_button(m)),Component.fixed(Tokens.space.two,Kit.space)])),
         space(Tokens.space.two), Component.fixed(20, Shadcn.activity_header({title:tr(m,"Sessions"),detail:tr(m,"Annotations")})),
     ].append(Component.flex(1,history)).concat([ Component.fixed(1, Shadcn.separator),
-        Component.fixed(32, Component.row(Tokens.space.none, if m.rtl [Component.fixed(32,settings_button(m)),Component.flex(1,Kit.space)] else [Component.flex(1,Kit.space),Component.fixed(32,settings_button(m))]))])))
+        Component.fixed(32, Component.row(Tokens.space.none, if m.rtl [Component.fixed(32,settings_button(m)),Component.flex(1,chip(tr(m,"Nettoyer…"),CleanHistory))] else [Component.flex(1,chip(tr(m,"Nettoyer…"),CleanHistory)),Component.fixed(32,settings_button(m))]))])))
     content = match m.sessions.get(m.selected) {
         Err(_) => Component.column(Tokens.space.three, [
             Component.fixed(78,plate(Component.row(Tokens.space.three,[Component.fixed(173,Readout.clock("--:--:--")),Component.flex(1,aligned(tr(m,"Sessions"),14,muted,Bool.False))]))),

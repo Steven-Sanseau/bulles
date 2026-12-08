@@ -21,7 +21,7 @@ choices = |key| match key {
     "language" => [("system","Langue du système"),("fr","Français"),("en","English"),("es","Español"),("de","Deutsch"),("pt","Português"),("zh-Hans","简体中文"),("hi","हिन्दी"),("ar","العربية")]
     "speech" => [("auto","Détection automatique"),("fr","Français"),("en","English"),("es","Español"),("de","Deutsch"),("pt","Português"),("zh","简体中文"),("hi","हिन्दी"),("ar","العربية")]
     "zoom" => [("1","× 1"),("1.5","× 1.5"),("2","× 2"),("2.5","× 2.5"),("3","× 3"),("3.5","× 3.5"),("4","× 4")]
-    "audio" | "images" => {
+    "audio" | "images" | "sessions" => {
         options = [("day","Garder 24 heures"),("threeDays","Garder 3 jours"),("week","Garder 7 jours"),("month","Garder 30 jours"),("always","Toujours garder")]
         if key == "audio" [("none","Supprimer après la transcription")].concat(options) else options
     }
@@ -134,7 +134,7 @@ view = |m| {
             [group(tr(m,"Raccourcis"),$rows)]
         } else if m.page == 3 [
             group(tr(m,"Capture"),[pref(m,"Zoom de la capture",5,"zoom"),Component.row(Tokens.space.two,[Component.flex(1,aligned(tr(m,"Avec ⌘V, coller les images juste après le texte"),13,Theme.text,Bool.False)),Component.fixed(40,Shadcn.switch_control({label:"",checked:at(m,8) == "●",on_toggle:Send("paste-images")}))])]),
-            group(tr(m,"Conservation des médias"),[pref(m,"Audio des enregistrements",6,"audio"),pref(m,"Captures d’écran",7,"images")]),
+            group(tr(m,"Conservation des médias"),[pref(m,"Audio des enregistrements",6,"audio"),pref(m,"Captures d’écran",7,"images"),pref(m,"Sessions complètes",30,"sessions")]),
         ] else {
             editor = |label,field,action| setting(m,label,Component.row(Tokens.space.one_half,[Component.flex(1,field),Component.fixed(98,if (action == EditKey and at(m,26) == "protected") or (action == SaveModel and m.draft == at(m,2)) or (action == SaveSecret and m.secret.trim() == "") Kit.space else cap(tr(m,if action == EditKey "Modifier" else "Enregistrer"),action))]))
             concealed = at(m,26) == "protected"

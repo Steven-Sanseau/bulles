@@ -91,7 +91,15 @@ public struct SpeechClient {
         }
         var fields = [(String, String)]()
         if !model.isEmpty { fields.append((provider == .elevenlabs ? "model_id" : "model", model)) }
-        if let language { fields.append((provider == .elevenlabs ? "language_code" : "language", language)) }
+        if let language {
+            let field: String
+            switch provider {
+            case .elevenlabs: field = "language_code"
+            case .openai where model == "gpt-transcribe": field = "languages[]"
+            default: field = "language"
+            }
+            fields.append((field, language))
+        }
         if provider == .mistral, model.hasPrefix("voxtral-mini-transcribe-3") {
             fields.append(("timestamp_granularities", "segment"))
         }

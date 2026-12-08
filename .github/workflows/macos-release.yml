@@ -1,0 +1,45 @@
+name: Check released Mac app
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to check
+        required: true
+permissions:
+  contents: read
+jobs:
+  launch:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Mount and run the published Apple Silicon app
+        run: |
+          set -euo pipefail
+          sw_vers
+          test "$(uname -m)" = arm64
+          cd "$RUNNER_TEMP"
+          gh release download "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" -p 'Bulles-Studio-macOS-arm64.dmg'
+          mkdir volume sessions
+          hdiutil attach -readonly -nobrowse -mountpoint "$PWD/volume" Bulles-Studio-macOS-arm64.dmg
+          trap 'hdiutil detach "$PWD/volume"' EXIT
+          app="$PWD/volume/Bulles Studio.app"
+          codesign --verify --deep --strict "$app"
+          "$app/Contents/MacOS/Window" --audio-check
+          export BULLES_SESSIONS="$PWD/sessions"
+          printf 'size 1060 660\n' | "$app/Contents/Resources/engine" --inspect > layout
+          grep -q 'role: "button"' layout
+          if swift -e 'import Metal; exit(MTLCreateSystemDefaultDevice() == nil ? 1 : 0)'; then
+            "$app/Contents/MacOS/Window" --snapshot "$PWD/window.png" </dev/null
+            test -s window.png
+          else
+            echo "::notice::The runner has no Metal device. Native window rendering was not exercised."
+          fi
