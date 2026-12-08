@@ -14,17 +14,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        include:
+          - os: macos-15
+            major: 15
+          - os: macos-latest
+            major: 26
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
+      EXPECTED_MAJOR: ${{ matrix.major }}
       RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
       - name: Mount and run the published Apple Silicon app
         run: |
           set -euo pipefail
           sw_vers
+          test "$(sw_vers -productVersion | cut -d. -f1)" = "$EXPECTED_MAJOR"
           test "$(uname -m)" = arm64
           cd "$RUNNER_TEMP"
           gh release download "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" -p 'Bulles-Studio-macOS-arm64.dmg'
