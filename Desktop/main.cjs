@@ -1,7 +1,7 @@
 const {app, BrowserWindow, ipcMain, session, desktopCapturer, safeStorage, shell, dialog, protocol, net} = require('electron')
 const fs = require('node:fs/promises')
 const path = require('node:path')
-const {pathToFileURL} = require('node:url')
+const {pathToFileURL,fileURLToPath} = require('node:url')
 const {services, header, transcribe} = require('./speech.cjs')
 
 const smoke = process.argv.includes('--smoke-test')
@@ -12,7 +12,12 @@ if (smoke) {
 }
 const root = smoke ? path.join(app.getPath('userData'),'sessions') : path.join(app.getPath('home'),'Bulles')
 const configPath = path.join(app.getPath('userData'),'settings.json')
-const ui = pathToFileURL(path.join(__dirname,'index.html')).href
+function isStudioFrame(frame) {
+  if (!frame || frame !== win?.webContents.mainFrame) return false
+  try {
+    return path.relative(path.join(__dirname,'index.html'), fileURLToPath(frame.url)) === ''
+  } catch { return false }
+}
 const idPattern = /^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d(?:-\d{3})?$/
 let config = {provider:'assemblyai',days:0,keys:{}}
 let active, win
@@ -76,7 +81,7 @@ async function transcript(id) {
 }
 function handle(name, fn) {
   ipcMain.handle(name,(event,...args) => {
-    if (event.senderFrame?.url !== ui) throw Error('Origine inconnue.')
+    if (!isStudioFrame(event.senderFrame)) throw Error('Origine inconnue.')
     return fn(...args)
   })
 }
@@ -157,7 +162,7 @@ app.whenReady().then(async () => {
   })
   session.defaultSession.setDisplayMediaRequestHandler(async (request,callback)=>{
     try {
-      if (request.frame?.url!==ui) return callback({})
+      if (!isStudioFrame(request.frame)) return callback({})
       const screens=await desktopCapturer.getSources({types:['screen'],thumbnailSize:{width:0,height:0}})
       if (!screens.length) return callback({})
       let chosen=0
