@@ -1,4 +1,4 @@
-const {clipboard, dialog, globalShortcut, shell} = require('electron')
+const {clipboard, dialog, globalShortcut, nativeImage, shell} = require('electron')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const {execFile} = require('node:child_process')
@@ -58,6 +58,20 @@ async function copySession(dir,record,images) {
   html.push('<p>'+escape(record.rest || '')+'</p>')
   clipboard.write({text,html:html.join('')})
 }
+async function pasteSession(dir,record,images,paste){
+  clipboard.writeText(markdown(record))
+  await paste()
+  if(!images)return
+  for(const note of record.annotations){
+    if(!screenshotName(note.screenshot))continue
+    const data=await fs.readFile(path.join(dir,note.screenshot)).catch(()=>null)
+    if(!data)continue
+    const img=nativeImage.createFromBuffer(data)
+    if(img.isEmpty())continue
+    await new Promise(resolve=>setTimeout(resolve,250))
+    clipboard.writeImage(img);await paste()
+  }
+}
 async function exportVideo(window, dir, record, range, outputForTest) {
   const duration=record.durationMs/1000
   if (!Number.isFinite(range.start)||!Number.isFinite(range.end)||range.start<0||range.end>duration+0.01||range.start>=range.end)
@@ -72,4 +86,4 @@ async function exportVideo(window, dir, record, range, outputForTest) {
     await fs.rename(temp,target)
   } finally { await fs.rm(temp,{force:true}) }
 }
-module.exports={defaults,registerShortcuts,pruneMedia,copySession,exportVideo,markdown,expire}
+module.exports={defaults,registerShortcuts,pruneMedia,copySession,pasteSession,exportVideo,markdown,expire}

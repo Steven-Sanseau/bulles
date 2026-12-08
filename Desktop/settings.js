@@ -100,6 +100,6 @@ function localize(p){
     if(translations.has(fr)){const translated=translations.get(fr);if(node.data!==translated)node.data=translated;originalText.set(node,{fr,last:translated})}
   }
 }
-api.prefs().then(p=>{prefs=p;$('wordmark').src='bulles-media://local/wordmark.png';localize(p)}).catch(e=>tell(e.message))
+api.prefs().then(p=>{prefs=p;localize(p)}).catch(e=>tell(e.message))
 
 new MutationObserver(()=>{if(prefs)localize(prefs)}).observe(document.body,{subtree:true,childList:true})

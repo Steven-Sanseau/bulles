@@ -4,7 +4,7 @@ const path = require('node:path')
 const {pathToFileURL,fileURLToPath} = require('node:url')
 const {services, header, transcribe} = require('./speech.cjs')
 
-const {defaults,registerShortcuts,pruneMedia,copySession,exportVideo,markdown,expire}=require('./controls.cjs')
+const {defaults,registerShortcuts,pruneMedia,copySession,pasteSession,exportVideo,markdown,expire}=require('./controls.cjs')
 const {screen,globalShortcut}=require('electron')
 const {describePoint,pasteClipboard}=require('./platform.cjs')
 const smoke = process.argv.includes('--smoke-test')
@@ -139,7 +139,7 @@ function dispatch(name){
   if(name==='panel'){if(panel && !panel.isDestroyed()){panel.isVisible()?panel.hide():panel.show()}else{win.show();win.focus()}return}
   if(name==='purge'){dialog.showMessageBox(win,{message:'Mettre tous les audios et captures à la corbeille ?',buttons:['Annuler','Mettre à la corbeille'],cancelId:0}).then(({response})=>response===1 && clean(false,true)).catch(report);return}
   if(name==='copy'){
-    history().then(async([item])=>{if(item){await copySession(folder(item.id),item,config.pasteImages);await pasteClipboard()}}).catch(report)
+    history().then(async([item])=>{if(item){await pasteSession(folder(item.id),item,config.pasteImages,pasteClipboard)}}).catch(report)
     return
   }
   win.webContents.send('command',name)
