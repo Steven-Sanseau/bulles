@@ -68,16 +68,17 @@ function keyFor(provider) {
   const variable = (provider === 'grok' ? 'XAI' : provider.toUpperCase()) + '_API_KEY'
   return process.env[variable] || (config.keys[provider] && safeStorage.decryptString(Buffer.from(config.keys[provider],'base64')))
 }
-async function transcript(id) {
+async function transcript(id,recordingSpeech,live) {
   if (busy.has(id)) return
   busy.add(id)
   const dir = folder(id)
   try {
     const record = await json(path.join(dir,'session.json'))
     try {
-      const key = keyFor(config.provider)
-      if (!key) throw Error('Ajoutez votre clé ' + services[config.provider].name + ' dans les réglages, puis relancez la transcription.')
-      const words = await transcribe(path.join(dir,'audio.wav'),config.provider,key,config.models[config.provider],config.language)
+      const {provider,model,language,key}=recordingSpeech||{provider:config.provider,model:config.models[config.provider],language:config.language,key:keyFor(config.provider)}
+      if (!key) throw Error('Ajoutez votre clé ' + services[provider].name + ' dans les réglages, puis relancez la transcription.')
+      const liveWords=await live?.finish()
+      const words=liveWords?.length?liveWords:await transcribe(path.join(dir,'audio.wav'),provider,key,model,language)
       let index = 0
       for (const note of record.annotations) {
         const text = []
@@ -171,7 +172,7 @@ handle('ink',async()=>{
 })
 async function openPanel(){
   const area=(captureDisplay||screen.getPrimaryDisplay()).workArea
-  const w=auxiliary({x:area.x+area.width-254,y:area.y+12,width:240,height:44});panel=w
+  const w=auxiliary({x:area.x+area.width-254,y:area.y+12,width:240,height:76});panel=w
   w.once('closed',()=>{if(panel===w)panel=null})
   await w.loadFile(path.join(__dirname,'panel.html'));if(!w.isDestroyed())w.showInactive()
 }
@@ -185,6 +186,7 @@ handle('begin',async () => {
   await fs.writeFile(path.join(dir,'audio.wav'),header(0))
   await fs.writeFile(path.join(dir,'ecran.webm'),'')
   active={id,record,bytes:0,queue:Promise.resolve()}
+  if(!smoke){try{active.speech={provider:config.provider,model:config.models[config.provider],language:config.language,key:keyFor(config.provider)}}catch(error){report(error)}}
   if(!smoke)openPanel().catch(report)
   return id
 })
@@ -198,6 +200,13 @@ function append(kind,data) {
       let peak=0
       for(let i=0;i+1<buffer.length;i+=2)peak=Math.max(peak,Math.abs(buffer.readInt16LE(i)))
       current.record.peaks.push(Math.min(255,Math.round(peak/128)))
+      try{if(current.speech?.key&&!current.live&&!current.liveFailed&&peak>64){
+        current.live=require('./live.cjs').liveStream(current.speech,current.bytes/32,text=>{
+          if(active===current){win.webContents.send('live',text);panel?.webContents.send('live',text)}
+        })
+      }
+      current.live?.send(buffer)
+      }catch{current.liveFailed=true;current.live=null}
       current.bytes+=buffer.length
     }
   })
@@ -230,11 +239,11 @@ handle('end',async (duration,hasSignal=true) => {
     await fs.writeFile(path.join(dir,'session.md'),markdown(current.record))
     if (!hasSignal) current.record.transcriptionError='Aucune voix enregistrée. Vérifiez le microphone dans Réglages → Autorisations.'
     await save(path.join(dir,'session.json'),current.record)
-    if (!smoke && hasSignal) transcript(current.id).catch(report)
+    if (!smoke && hasSignal) transcript(current.id,current.speech,current.live).catch(report)
     return current.id
   } finally { active=undefined; overlay?.close(); panel?.close() }
 })
-handle('retry',transcript)
+handle('retry',id=>transcript(id))
 handle('clean',async () => {
   const {response}=await dialog.showMessageBox(win,{type:'question',buttons:['Annuler','Tout mettre à la corbeille','Selon mes réglages'],defaultId:0,cancelId:0,message:'Nettoyer les sessions ?'})
   if (response===1 || response===2) await clean(response===1)
@@ -247,6 +256,7 @@ app.whenReady().then(async () => {
   await fs.mkdir(root,{recursive:true})
   try { config={...config,...await json(configPath)} } catch (error) { if (error.code!=='ENOENT') throw error }
   protocol.handle('bulles-media',req=>{
+    if(req.url==='bulles-media://local/wordmark.png')return net.fetch(pathToFileURL(path.join(app.isPackaged?process.resourcesPath:path.join(__dirname,'..','Resources'),'BullesWordmark.png')).href)
     const [id,name]=new URL(req.url).pathname.slice(1).split('/')
     if (!idPattern.test(id) || !/^(?:ecran\.(?:mov|webm)|\d+\.png)$/.test(name)) return new Response(null,{status:404})
     return net.fetch(pathToFileURL(path.join(folder(id),name)).href,{headers:req.headers})

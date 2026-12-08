@@ -223,3 +223,5 @@ window.addEventListener('keydown',e=>{
     v.currentTime=e.key==='ArrowRight'?(times.find(t=>t>v.currentTime+.05)??currentItem().durationMs/1000):([...times].reverse().find(t=>t<v.currentTime-.05)??0)
   }
 })
+
+api.onLive(text=>{if(recording)$('document').textContent=text})

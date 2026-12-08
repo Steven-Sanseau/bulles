@@ -11,7 +11,7 @@ for(const name of tabNames){
   const b=element('button',name);b.type='button';b.dataset.name=name;b.onclick=()=>showTab(name);$('tabs').append(b)
 }
 options('language',{auto:'Détection automatique',...langs})
-options('locale',{system:'Système',...langs})
+options('locale',{system:'Langue du système',...langs})
 options('zoom',Object.fromEntries([1,1.5,2,2.5,3,3.5,4].map(n=>[n,n+'×'])))
 const periods={0:'Toujours garder',1:'24 heures',3:'3 jours',7:'7 jours',30:'30 jours'}
 for(const id of ['days','audioDays','imageDays'])options(id,id==='audioDays'?{'-1':'Après transcription',...periods}:periods)
@@ -84,17 +84,22 @@ $('preferences').querySelector('form').onsubmit=async e=>{
   }catch(err){$('settingsError').textContent=err.message}
 }
 const originalText=new WeakMap()
+let cachedLocale,translations
 function localize(p){
-  const rows=p.table.trimEnd().split('\n').map(line=>line.split('\t'))
   let lang=(p.locale==='system'?navigator.language:p.locale).split('-')[0]
   if(lang==='zh')lang='zh-Hans'
-  const index=rows[0].indexOf(lang),translations=new Map(rows.map(row=>[row[0],row[index]||row[0]]))
-  document.documentElement.lang=index<0?'fr':lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr'
+  if(cachedLocale!==lang){
+    const rows=p.table.trimEnd().split('\n').map(line=>line.split('\t')),index=rows[0].indexOf(lang)
+    translations=new Map(rows.map(row=>[row[0],row[index]||row[0]]));cachedLocale=lang
+    document.documentElement.lang=index<0?'fr':lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr'
+  }
   const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT)
   while(walk.nextNode()){
     const node=walk.currentNode,old=originalText.get(node)
     const fr=old&&old.last===node.data?old.fr:node.data.trim()
-    if(translations.has(fr)){const translated=translations.get(fr);node.data=translated;originalText.set(node,{fr,last:translated})}
+    if(translations.has(fr)){const translated=translations.get(fr);if(node.data!==translated)node.data=translated;originalText.set(node,{fr,last:translated})}
   }
 }
-api.prefs().then(p=>{prefs=p;$('wordmark').src=p.packaged?'wordmark.png':'../Resources/BullesWordmark.png';localize(p)}).catch(e=>tell(e.message))
+api.prefs().then(p=>{prefs=p;$('wordmark').src='bulles-media://local/wordmark.png';localize(p)}).catch(e=>tell(e.message))
+
+new MutationObserver(()=>{if(prefs)localize(prefs)}).observe(document.body,{subtree:true,childList:true})

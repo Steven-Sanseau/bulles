@@ -41,9 +41,29 @@ async function assembly(file, key, language, model) {
   return job.words || []
 }
 
+async function speechChunk(chunk,provider,key,model,language){
+  const service=services[provider]
+  const wav = new Blob([header(chunk.length),chunk],{type:'audio/wav'})
+  let reply
+  if (provider === 'gradium') {
+    const response = await request(language && language!=='auto' ? service.url+'?'+new URLSearchParams({json_config:JSON.stringify({language})}) : service.url,{method:'POST',headers:{'x-api-key':key,'Content-Type':'audio/wav'},body:wav})
+    const events = (await response.text()).trim().split('\n').filter(Boolean).map(line => JSON.parse(line))
+    if (events.some(event => event.type === 'error')) throw Error('Gradium a interrompu la transcription.')
+    reply = {text:events.filter(event => event.type === 'text').map(event => event.text).join(' ')}
+  } else {
+    const form = new FormData()
+    form.append('file',wav,'audio.wav')
+    form.append(provider === 'elevenlabs' ? 'model_id' : 'model',model || service.model)
+    if(language && language!=='auto') form.append(provider==='elevenlabs'?'language_code':provider==='openai' && (model || service.model)==='gpt-transcribe'?'languages[]':'language',language)
+    const headers = provider === 'elevenlabs' ? {'xi-api-key':key} : {Authorization:'Bearer ' + key}
+    reply = await (await request(service.url,{method:'POST',headers,body:form})).json()
+  }
+  if (typeof reply.text !== 'string') throw Error('Réponse de transcription invalide.')
+  return reply
+}
+
 async function transcribe(file, provider, key, model, language) {
   if (provider === 'assemblyai') return assembly(file,key,language,model)
-  const service = services[provider]
   const handle = await fs.open(file,'r')
   const words = []
   try {
@@ -53,26 +73,11 @@ async function transcribe(file, provider, key, model, language) {
       const {bytesRead} = await handle.read(chunk,0,chunk.length,position)
       if (!bytesRead) break
       const start = (position - 44) / 32
-      const wav = new Blob([header(bytesRead),chunk.subarray(0,bytesRead)],{type:'audio/wav'})
-      let reply
-      if (provider === 'gradium') {
-        const response = await request(language && language!=='auto' ? service.url+'?'+new URLSearchParams({json_config:JSON.stringify({language})}) : service.url,{method:'POST',headers:{'x-api-key':key,'Content-Type':'audio/wav'},body:wav})
-        const events = (await response.text()).trim().split('\n').filter(Boolean).map(line => JSON.parse(line))
-        if (events.some(event => event.type === 'error')) throw Error('Gradium a interrompu la transcription.')
-        reply = {text:events.filter(event => event.type === 'text').map(event => event.text).join(' ')}
-      } else {
-        const form = new FormData()
-        form.append('file',wav,'audio.wav')
-        form.append(provider === 'elevenlabs' ? 'model_id' : 'model',model || service.model)
-        if(language && language!=='auto') form.append(provider==='elevenlabs'?'language_code':provider==='openai' && (model || service.model)==='gpt-transcribe'?'languages[]':'language',language)
-        const headers = provider === 'elevenlabs' ? {'xi-api-key':key} : {Authorization:'Bearer ' + key}
-        reply = await (await request(service.url,{method:'POST',headers,body:form})).json()
-      }
-      if (typeof reply.text !== 'string') throw Error('Réponse de transcription invalide.')
+      const reply=await speechChunk(chunk.subarray(0,bytesRead),provider,key,model,language)
       if (reply.text.trim()) words.push({text:reply.text,start,end:start + bytesRead/32})
       position += bytesRead
     }
     return words
   } finally { await handle.close() }
 }
-module.exports = {services,header,transcribe}
+module.exports = {services,header,transcribe,speechChunk}

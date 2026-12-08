@@ -1,6 +1,7 @@
 window.testCapture=async()=>{
   const devices=navigator.mediaDevices,original=devices.getUserMedia.bind(devices)
   const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+  await document.getElementById('wordmark').decode()
   try{
     devices.getUserMedia=async()=>{throw new DOMException('Requested device not found','NotFoundError')}
     await start();await pause(1800);await annotate();await stop()
